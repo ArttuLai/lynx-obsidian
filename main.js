@@ -51,6 +51,8 @@ const DEFAULT_SETTINGS = {
   // Navigation
   showSearch: true,
   showFolders: true,
+  showIcons: true,
+  showCarets: true,
   showNavTags: true,
   // Notes list
   density: 'comfortable',
@@ -63,6 +65,7 @@ const DEFAULT_SETTINGS = {
   // State
   navWidth: 180,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
+  folderIcons: {},       // vault-relative folder path -> icon id
   expandedFolders: [],
   expandedTags: [],
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
@@ -177,7 +180,7 @@ function isHiddenPath(hidden, path) {
   return hidden.some((h) => path === h || path.startsWith(`${h}/`));
 }
 
-/** Parent folders read as open or stacked; the icon replaces a chevron. */
+/** Default parent folders read as open or stacked. */
 function folderIcon(hasChildren, expanded) {
   return !hasChildren ? FOLDER_ICON : expanded ? 'folder-open' : 'folders';
 }
@@ -1624,7 +1627,8 @@ class LynxView extends ItemView {
       const subs = this.sortedFolders(folder);
       const expanded = s.expandedFolders.includes(folder.path);
       const item = this.navItem(el, {
-        depth, label: folder.name, icon: folderIcon(subs.length > 0, expanded),
+        depth, label: folder.name, showCaret: s.showCarets,
+        icon: s.showIcons && (s.folderIcons[folder.path] || folderIcon(subs.length > 0, expanded)),
         hasChildren: subs.length > 0, expanded,
         selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
@@ -1639,7 +1643,8 @@ class LynxView extends ItemView {
       const kids = this.index.sortedChildren(node);
       const expanded = s.expandedTags.includes(node.key);
       const item = this.navItem(el, {
-        depth, label: node.name, icon: tagIcon(s.tagIcons[node.key], kids.length > 0, expanded),
+        depth, label: node.name, showCaret: s.showCarets,
+        icon: s.showIcons && tagIcon(s.tagIcons[node.key], kids.length > 0, expanded),
         hasChildren: kids.length > 0, expanded,
         selected: sel?.type === 'tag' && sel.key === node.key,
         onToggle: () => this.toggleExpanded('expandedTags', node.key),
@@ -1665,13 +1670,15 @@ class LynxView extends ItemView {
         const subs = this.sortedFolders(root);
         const expanded = !s.vaultCollapsed;
         const item = this.navItem(el, {
-          depth: 0, label: this.app.vault.getName(), icon: folderIcon(subs.length > 0, expanded),
+          depth: 0, label: this.app.vault.getName(), showCaret: s.showCarets,
+          icon: s.showIcons && (s.folderIcons[root.path] || folderIcon(subs.length > 0, expanded)),
           hasChildren: subs.length > 0, expanded,
           selected: sel?.type === 'all',
           onToggle: () => { s.vaultCollapsed = !s.vaultCollapsed; this.plugin.saveSoon(); this.renderNav(); },
           onSelect: () => this.select({ type: 'all' }),
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
+            this.addIconMenuItem(menu, this.s.folderIcons, root.path);
           }),
         });
         this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, root));
@@ -1683,7 +1690,8 @@ class LynxView extends ItemView {
         if (s.showNavTags) this.index.sortedChildren().forEach((n) => renderTag(n, 0));
         if (this.showsUntagged()) {
           this.navItem(el, {
-            depth: 0, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
+            depth: 0, label: 'Untagged', showCaret: s.showCarets,
+            icon: s.showIcons && DEFAULT_TAG_ICON, hasChildren: false,
             selected: sel?.type === 'untagged',
             onSelect: () => this.select({ type: 'untagged' }),
           });
@@ -1699,15 +1707,22 @@ class LynxView extends ItemView {
     if (o.selected) item.addClass('is-selected');
     item.style.setProperty('--lynx-depth', String(o.depth)); // indent: see .lynx-nav-item
 
-    // One icon slot for every item, so labels line up. Parents have no chevron:
-    // the icon itself says whether they're open (see folderIcon, tagIcon).
-    const slot = item.createSpan('lynx-nav-icon');
-    if (o.icon) setIcon(slot, o.icon);
+    // Reserve the caret slot on leaves so siblings stay aligned.
+    let toggleSlot;
+    if (o.showCaret) {
+      toggleSlot = item.createSpan('lynx-nav-icon lynx-nav-caret');
+      if (o.hasChildren) setIcon(toggleSlot, o.expanded ? 'chevron-down' : 'chevron-right');
+    }
+    if (o.icon) {
+      const icon = item.createSpan('lynx-nav-icon');
+      setIcon(icon, o.icon);
+      toggleSlot ??= icon;
+    }
     item.createSpan({ cls: 'lynx-nav-label', text: o.label });
 
     item.addEventListener('click', (e) => {
-      // Clicking the icon toggles a parent; elsewhere selects.
-      if (o.hasChildren && e.clientX <= slot.getBoundingClientRect().right + 2) o.onToggle();
+      // Without a caret, the icon retains its original toggle behavior.
+      if (o.hasChildren && toggleSlot && e.clientX <= toggleSlot.getBoundingClientRect().right + 2) o.onToggle();
       else o.onSelect();
     });
     if (o.hasChildren) item.addEventListener('dblclick', () => o.onToggle());
@@ -1750,9 +1765,18 @@ class LynxView extends ItemView {
     menu.showAtMouseEvent(e);
   }
 
+  addIconMenuItem(menu, icons, key) {
+    addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, icons[key], (id) => {
+      if (id) icons[key] = id;
+      else delete icons[key];
+      this.plugin.applySettings();
+    }).open());
+  }
+
   folderMenu(e, folder) {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
+      this.addIconMenuItem(menu, this.s.folderIcons, folder.path);
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
       addMenuItem(menu, 'Hide folder…', 'eye-off', () => this.confirmHideFolder(folder));
     });
@@ -1762,11 +1786,7 @@ class LynxView extends ItemView {
     const menu = new Menu();
     addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(null, node.path));
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameTag(node));
-    addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
-      if (id) this.s.tagIcons[node.key] = id;
-      else delete this.s.tagIcons[node.key];
-      this.plugin.applySettings();
-    }).open());
+    this.addIconMenuItem(menu, this.s.tagIcons, node.key);
     menu.addSeparator();
     menu.addItem((i) => i.setTitle('Delete…').setIcon('trash-2').setWarning(true).onClick(() => this.confirmDeleteTag(node)));
     menu.showAtMouseEvent(e);
@@ -2455,6 +2475,8 @@ class LynxSettingTab extends PluginSettingTab {
         items: [
           toggle('Search', 'showSearch'),
           toggle('Folders', 'showFolders'),
+          toggle('Show icons', 'showIcons'),
+          toggle('Show carets', 'showCarets'),
           toggle('Tags', 'showNavTags'),
         ],
       },
@@ -2521,6 +2543,13 @@ class LynxSettingTab extends PluginSettingTab {
 module.exports = class LynxPlugin extends Plugin {
   async onload() {
     await this.loadSettings();
+    const vault = this.app.vault;
+    this.registerEvent(vault.on('rename', (file, oldPath) => {
+      if (file instanceof TFolder) this.updateFolderIcons(oldPath, file.path);
+    }));
+    this.registerEvent(vault.on('delete', (file) => {
+      if (file instanceof TFolder) this.updateFolderIcons(file.path, null);
+    }));
     this.saveSoon = debounce(() => this.saveSettings(), 500, true);
     this.thumbs = new ThumbnailCache(this.app);
     this.register(() => this.thumbs.clear());
@@ -2571,11 +2600,28 @@ module.exports = class LynxPlugin extends Plugin {
     return this.app.workspace.getLeaf(newLeaf || false).openFile(file);
   }
 
+  updateFolderIcons(oldPath, newPath) {
+    const icons = this.settings.folderIcons;
+    let changed = false;
+    for (const path of Object.keys(icons)) {
+      if (path !== oldPath && !path.startsWith(oldPath + '/')) continue;
+      if (newPath !== null) icons[newPath + path.slice(oldPath.length)] = icons[path];
+      delete icons[path];
+      changed = true;
+    }
+    if (changed) this.saveSoon();
+  }
+
   async loadSettings() {
     const data = (await this.loadData()) || {};
+    // Preserve preferences from the folder-only toggles.
+    if ('showFolderIcons' in data) data.showIcons ??= data.showFolderIcons;
+    if ('showFolderCarets' in data) data.showCarets ??= data.showFolderCarets;
     const settings = structuredClone(DEFAULT_SETTINGS);
     // Only known keys, so retired settings drop out of data.json on next save.
     for (const key of Object.keys(settings)) if (key in data) settings[key] = data[key];
+    // Folder names can also be Object prototype keys such as "constructor".
+    settings.folderIcons = Object.assign(Object.create(null), settings.folderIcons);
     this.settings = settings;
   }
 
