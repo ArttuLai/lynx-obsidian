@@ -671,7 +671,7 @@ class ThumbnailCache {
       // Scale so the short side fills the square thumbnail (shown with object-fit: cover).
       const scale = px / Math.min(bitmap.width, bitmap.height);
       if (scale >= 1) return null;
-      const canvas = document.createElement('canvas');
+      const canvas = activeDocument.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const ctx = canvas.getContext('2d');
@@ -1196,6 +1196,7 @@ class NoteStrips {
     // Hide properties from the moment Lynx loads, not once the layout is
     // ready: notes restored at launch otherwise show the block, then lose it.
     this.syncBody();
+    plugin.registerEvent(workspace.on('window-open', () => this.syncBody()));
     plugin.registerEvent(workspace.on('layout-change', () => this.refreshSoon()));
     // Opening a note redraws its line at once, in the same frame as the note
     // itself; waiting for the debounce showed the old note's line, then swapped.
@@ -1220,8 +1221,9 @@ class NoteStrips {
       .map((l) => l.view).filter((v) => v instanceof MarkdownView);
   }
 
-  syncBody() {
-    document.body.toggleClass('lynx-hide-props', !this.plugin.settings.editorProps);
+  /** Each window's body, pop-outs included (every window holds at least one leaf). */
+  syncBody(hide = !this.plugin.settings.editorProps) {
+    this.app.workspace.iterateAllLeaves((l) => l.view.containerEl.doc.body.toggleClass('lynx-hide-props', hide));
   }
 
   refreshAll() {
@@ -1249,7 +1251,7 @@ class NoteStrips {
   }
 
   detachAll() {
-    document.body.removeClass('lynx-hide-props');
+    this.syncBody(false);
     for (const view of this.markdownViews()) this.detach(view);
   }
 
@@ -1469,7 +1471,7 @@ class LynxView extends ItemView {
   }
 
   async onClose() {
-    if (this.raf) cancelAnimationFrame(this.raf);
+    if (this.raf) this.contentEl.win.cancelAnimationFrame(this.raf);
   }
 
   registerVaultEvents() {
@@ -2073,7 +2075,7 @@ class LynxView extends ItemView {
 
   queueRender() {
     if (this.raf) return;
-    this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderRows(); });
+    this.raf = this.contentEl.win.requestAnimationFrame(() => { this.raf = 0; this.renderRows(); });
   }
 
   /** Index of the last entry starting at or above y. */
@@ -2185,7 +2187,7 @@ class LynxView extends ItemView {
 
   /** A small "3 files" badge under the pointer instead of a snapshot of one row. */
   setDragBadge(e, text) {
-    const badge = document.body.createDiv({ cls: 'lynx-drag-badge', text });
+    const badge = this.contentEl.doc.body.createDiv({ cls: 'lynx-drag-badge', text });
     e.dataTransfer.setDragImage(badge, -12, -12);
     window.setTimeout(() => badge.remove(), 0);
   }
@@ -2388,7 +2390,7 @@ class LynxView extends ItemView {
     root.toggleClass('is-single-pane', single);
     root.toggleClass('shows-list', single && this.pane === 'list');
     this.navEl.style.width = single ? '' : `${this.s.navWidth}px`;
-    requestAnimationFrame(() => requestAnimationFrame(() => root.removeClass('is-swiping')));
+    root.win.requestAnimationFrame(() => root.win.requestAnimationFrame(() => root.removeClass('is-swiping')));
     this.queueRender();
   }
 
@@ -2474,8 +2476,6 @@ class LynxSettingTab extends PluginSettingTab {
   getSettingDefinitions() {
     const toggle = (name, key) => ({ name, control: { type: 'toggle', key } });
     const dropdown = (name, key, options) => ({ name, control: { type: 'dropdown', key, options } });
-    const range = (from, to) => Object.fromEntries(
-      Array.from({ length: to - from + 1 }, (_, i) => [String(from + i), String(from + i)]));
     return [
       {
         type: 'group',
@@ -2511,8 +2511,8 @@ class LynxSettingTab extends PluginSettingTab {
         heading: 'Advanced',
         items: [{
           name: 'Hidden folders',
-          desc: 'Also hidden from tags and search. Comma-separated.',
-          control: { type: 'text', key: 'hiddenFolders', placeholder: 'Example: attachments' },
+          desc: 'Also hidden from tags and search. One folder per line.',
+          control: { type: 'textarea', key: 'hiddenFolders', placeholder: 'Example: attachments' },
         }],
       }] : []),
     ];
@@ -2525,14 +2525,14 @@ class LynxSettingTab extends PluginSettingTab {
 
   getControlValue(key) {
     const v = this.plugin.settings[key];
-    if (key === 'hiddenFolders') return v.join(', ');
+    if (key === 'hiddenFolders') return v.join('\n');
     return typeof v === 'number' ? String(v) : v; // dropdowns hold strings
   }
 
   async setControlValue(key, value) {
     if (key === 'hiddenFolders') {
       // Typing fires this on every keystroke: parse now, rescan once typing pauses.
-      const paths = value.split(',').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
+      const paths = value.split('\n').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
       this.plugin.settings.hiddenFolders = [...new Set(paths)];
       this.applyHidden();
       return;
