@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS = {
   // State
   navWidth: 180,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
+  folderIcons: {},       // folder path -> icon id
   expandedFolders: [],
   expandedTags: [],
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
@@ -177,9 +178,9 @@ function isHiddenPath(hidden, path) {
   return hidden.some((h) => path === h || path.startsWith(`${h}/`));
 }
 
-/** Parent folders read as open or stacked; the icon replaces a chevron. */
-function folderIcon(hasChildren, expanded) {
-  return !hasChildren ? FOLDER_ICON : expanded ? 'folder-open' : 'folders';
+/** Parent folders read as open or stacked; the icon replaces a chevron. A custom icon always wins. */
+function folderIcon(custom, hasChildren, expanded) {
+  return custom || (!hasChildren ? FOLDER_ICON : expanded ? 'folder-open' : 'folders');
 }
 
 /** Parent tags show a stack when collapsed; a custom icon always wins. */
@@ -698,7 +699,7 @@ class ThumbnailCache {
 
 /**
  * Every icon in a scrollable grid, with a search box on top. Icons draw only
- * as they scroll into view, so opening it stays quick. When the tag has a
+ * as they scroll into view, so opening it stays quick. When the tag or folder has a
  * custom icon, a button resets it to the default.
  */
 const HOVER_SOURCE = 'lynx';
@@ -1486,7 +1487,7 @@ class LynxView extends ItemView {
       this.scheduleRefresh();
     };
     this.registerEvent(vault.on('create', (f) => touch(f)));
-    this.registerEvent(vault.on('delete', (f) => touch(f)));
+    this.registerEvent(vault.on('delete', (f) => { this.onDelete(f); touch(f); }));
     this.registerEvent(vault.on('rename', (f, oldPath) => { this.onRename(f, oldPath); touch(f, oldPath); }));
     this.registerEvent(metadataCache.on('changed', (f) => touch(f)));
     // Once Obsidian finishes indexing at startup, rescan so every note's tags are in.
@@ -1500,7 +1501,7 @@ class LynxView extends ItemView {
     this.registerEvent(workspace.on('file-open', (f) => this.setActive(f ? f.path : null, true)));
   }
 
-  /** Keep the selection and expanded folders pointing at renamed folders. */
+  /** Keep the selection, expanded folders and folder icons pointing at renamed folders. */
   onRename(file, oldPath) {
     const moved = (p) => (p === oldPath || p.startsWith(`${oldPath}/`) ? file.path + p.slice(oldPath.length) : p);
     const sel = this.s.selection;
@@ -1508,6 +1509,28 @@ class LynxView extends ItemView {
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
+    if (file instanceof TFolder && this.remapFolderIcons((p) => moved(p))) this.plugin.saveSoon();
+  }
+
+  /** Forget icons of deleted folders, so a new folder of the same name starts plain. */
+  onDelete(file) {
+    if (!(file instanceof TFolder)) return;
+    const gone = (p) => p === file.path || p.startsWith(`${file.path}/`);
+    if (this.remapFolderIcons((p) => (gone(p) ? null : p))) this.plugin.saveSoon();
+  }
+
+  /** Rekey folderIcons with `map` (null drops an entry). Returns whether anything changed. */
+  remapFolderIcons(map) {
+    const icons = this.s.folderIcons;
+    let changed = false;
+    for (const [p, icon] of Object.entries(icons)) {
+      const next = map(p);
+      if (next === p) continue;
+      delete icons[p];
+      if (next) icons[next] = icon;
+      changed = true;
+    }
+    return changed;
   }
 
   // ---------------- data ----------------
@@ -1624,7 +1647,7 @@ class LynxView extends ItemView {
       const subs = this.sortedFolders(folder);
       const expanded = s.expandedFolders.includes(folder.path);
       const item = this.navItem(el, {
-        depth, label: folder.name, icon: folderIcon(subs.length > 0, expanded),
+        depth, label: folder.name, icon: folderIcon(s.folderIcons[folder.path], subs.length > 0, expanded),
         hasChildren: subs.length > 0, expanded,
         selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
@@ -1665,7 +1688,7 @@ class LynxView extends ItemView {
         const subs = this.sortedFolders(root);
         const expanded = !s.vaultCollapsed;
         const item = this.navItem(el, {
-          depth: 0, label: this.app.vault.getName(), icon: folderIcon(subs.length > 0, expanded),
+          depth: 0, label: this.app.vault.getName(), icon: folderIcon(null, subs.length > 0, expanded),
           hasChildren: subs.length > 0, expanded,
           selected: sel?.type === 'all',
           onToggle: () => { s.vaultCollapsed = !s.vaultCollapsed; this.plugin.saveSoon(); this.renderNav(); },
@@ -1754,7 +1777,12 @@ class LynxView extends ItemView {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
-      addMenuItem(menu, 'Hide folder…', 'eye-off', () => this.confirmHideFolder(folder));
+      addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
+        if (id) this.s.folderIcons[folder.path] = id;
+        else delete this.s.folderIcons[folder.path];
+        this.plugin.applySettings();
+      }).open());
+      addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHideFolder(folder));
     });
   }
 
