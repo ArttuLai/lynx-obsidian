@@ -8,23 +8,8 @@
 
 const obsidian = require('obsidian');
 const {
-  Plugin,
-  ItemView,
-  PluginSettingTab,
-  SuggestModal,
-  Modal,
-  Menu,
-  Notice,
-  Platform,
-  TFile,
-  TFolder,
-  MarkdownView,
-  Keymap,
-  getAllTags,
-  getLinkpath,
-  setIcon,
-  normalizePath,
-  debounce,
+  Plugin, ItemView, PluginSettingTab, SuggestModal, Modal, Menu, Notice, Platform,
+  TFile, TFolder, MarkdownView, Keymap, getAllTags, getLinkpath, setIcon, normalizePath, debounce,
 } = obsidian;
 
 // ======================================================================
@@ -36,44 +21,22 @@ const VIEW_ICON = 'cat';
 const FOLDER_ICON = 'folder';
 const DEFAULT_TAG_ICON = 'tag';
 const DRAG_MIME = 'application/x-lynx-path';
-const MIN_LIST_WIDTH = 200; // narrower than nav + this, and the panes stack (one at a time)
+const MIN_LIST_WIDTH = 200;   // narrower than nav + this, and the panes stack (one at a time)
 const MIN_NAV_WIDTH = 100;
-const MAX_PREVIEWS = 2000; // preview texts kept in memory (~1 KB each)
-const MAX_THUMBNAILS = 400; // shrunken thumbnails kept in memory (~10 KB each)
+const MAX_PREVIEWS = 2000;    // preview texts kept in memory (~1 KB each)
+const MAX_THUMBNAILS = 400;   // shrunken thumbnails kept in memory (~10 KB each)
 
 // Row geometry in px. Reaches the CSS as variables (see applyGeometry),
 // so the JS height math and the stylesheet can't drift apart.
 const G = Platform.isPhone
   ? {
-      pad: 13,
-      compactPad: 9,
-      gap: 5,
-      border: 1,
-      maxThumb: 84,
-      groupH: 40,
-      titleSize: 15,
-      titleLH: 20,
-      previewSize: 13,
-      previewLH: 18,
-      tagsSize: 12,
-      tagsH: 16,
-      tagIcon: 13,
-    }
+    pad: 13, compactPad: 9, gap: 5, border: 1, maxThumb: 84, groupH: 40,
+    titleSize: 15, titleLH: 20, previewSize: 13, previewLH: 18, tagsSize: 12, tagsH: 16, tagIcon: 13,
+  }
   : {
-      pad: 12,
-      compactPad: 7,
-      gap: 3,
-      border: 1,
-      maxThumb: 72,
-      groupH: 34,
-      titleSize: 13,
-      titleLH: 18,
-      previewSize: 12,
-      previewLH: 17,
-      tagsSize: 11,
-      tagsH: 16,
-      tagIcon: 12,
-    };
+    pad: 12, compactPad: 7, gap: 3, border: 1, maxThumb: 72, groupH: 34,
+    titleSize: 13, titleLH: 18, previewSize: 12, previewLH: 17, tagsSize: 11, tagsH: 16, tagIcon: 12,
+  };
 
 // Notes list density presets: what each row shows
 const DENSITY = {
@@ -96,18 +59,18 @@ const DEFAULT_SETTINGS = {
   sortOrder: 'modified-desc',
   groupBy: 'none',
   // Editor
-  editorTags: true, // tags above the note title
-  editorLinks: true, // links count above the note title
-  editorProps: false, // show the properties block (hidden by default)
+  editorTags: true,      // tags above the note title
+  editorLinks: true,     // links count above the note title
+  editorProps: false,    // show the properties block (hidden by default)
   // State
   navWidth: 180,
-  tagIcons: {}, // lowercased tag path (no '#') -> icon id
-  folderIcons: {}, // folder path -> icon id
+  tagIcons: {},          // lowercased tag path (no '#') -> icon id
+  folderIcons: {},       // folder path -> icon id
   expandedFolders: [],
   expandedTags: [],
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
-  hiddenFolders: [], // folder paths Lynx ignores, subfolders included
-  selection: null, // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
+  hiddenFolders: [],     // folder paths Lynx ignores, subfolders included
+  selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
 };
 
 const SORT_OPTIONS = {
@@ -197,13 +160,8 @@ const VIDEO_EXTS = new Set(['mp4', 'webm', 'ogv', 'mov', 'mkv']);
 const SCALABLE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif', 'bmp']);
 
 const KIND_ICONS = {
-  image: 'image',
-  audio: 'audio-lines',
-  video: 'film',
-  pdf: 'file-text',
-  canvas: 'layout-dashboard',
-  base: 'table',
-  other: 'file',
+  image: 'image', audio: 'audio-lines', video: 'film', pdf: 'file-text',
+  canvas: 'layout-dashboard', base: 'table', other: 'file',
 };
 
 /** Broad kind of a file, for its row's icon and label. */
@@ -299,10 +257,7 @@ function fileTags(app, file) {
   for (const t of getAllTags(cache) || []) {
     const name = t.replace(/^#/, '');
     const k = name.toLowerCase();
-    if (!seen.has(k)) {
-      seen.add(k);
-      out.push(name);
-    }
+    if (!seen.has(k)) { seen.add(k); out.push(name); }
   }
   const leaf = (t) => t.slice(t.lastIndexOf('/') + 1);
   return out.sort((a, b) => collator.compare(leaf(a), leaf(b)) || collator.compare(a, b));
@@ -311,11 +266,7 @@ function fileTags(app, file) {
 /** A frontmatter tags value (list, or comma/space-separated string) as a list of bare tags. */
 function frontmatterTagList(value) {
   if (value == null) return [];
-  const list = Array.isArray(value)
-    ? value
-    : String(value)
-        .split(/[,\s]+/)
-        .filter(Boolean);
+  const list = Array.isArray(value) ? value : String(value).split(/[,\s]+/).filter(Boolean);
   return list.map((t) => String(t).replace(/^#/, ''));
 }
 
@@ -323,10 +274,7 @@ function frontmatterTagList(value) {
 async function addTagTo(app, files, tagPath, quiet = false) {
   const key = tagPath.toLowerCase();
   const notes = files.filter((f) => f.extension === 'md');
-  if (!notes.length) {
-    new Notice('Only Markdown notes can be tagged.');
-    return;
-  }
+  if (!notes.length) { new Notice('Only Markdown notes can be tagged.'); return; }
   const todo = notes.filter((f) => !fileTags(app, f).some((t) => t.toLowerCase() === key));
   if (!todo.length) {
     new Notice(notes.length === 1 ? `${notes[0].basename} already has #${tagPath}` : `All already have #${tagPath}`);
@@ -335,22 +283,17 @@ async function addTagTo(app, files, tagPath, quiet = false) {
   let tagged = 0;
   for (const file of todo) {
     try {
-      await app.fileManager.processFrontMatter(
-        file,
-        (fm) => {
-          const tags = frontmatterTagList(fm.tags ?? fm.tag);
-          delete fm.tag;
-          fm.tags = [...tags, tagPath];
-        },
-        keepDates(file),
-      );
+      await app.fileManager.processFrontMatter(file, (fm) => {
+        const tags = frontmatterTagList(fm.tags ?? fm.tag);
+        delete fm.tag;
+        fm.tags = [...tags, tagPath];
+      }, keepDates(file));
       tagged++;
     } catch (err) {
       reportError(`Couldn't tag ${file.basename}`, err);
     }
   }
-  if (tagged && !quiet)
-    new Notice(`Tagged ${tagged === 1 && todo.length === 1 ? todo[0].basename : plural(tagged, 'note')} → #${tagPath}`);
+  if (tagged && !quiet) new Notice(`Tagged ${tagged === 1 && todo.length === 1 ? todo[0].basename : plural(tagged, 'note')} → #${tagPath}`);
 }
 
 /** Is this tag in the note's frontmatter (rather than only inline in the text)? */
@@ -364,16 +307,11 @@ function hasFrontmatterTag(app, file, tag) {
 async function removeFrontmatterTag(app, file, tag) {
   const key = tag.toLowerCase();
   try {
-    await app.fileManager.processFrontMatter(
-      file,
-      (fm) => {
-        const tags = frontmatterTagList(fm.tags ?? fm.tag).filter((t) => t.toLowerCase() !== key);
-        delete fm.tag;
-        if (tags.length) fm.tags = tags;
-        else delete fm.tags;
-      },
-      keepDates(file),
-    );
+    await app.fileManager.processFrontMatter(file, (fm) => {
+      const tags = frontmatterTagList(fm.tags ?? fm.tag).filter((t) => t.toLowerCase() !== key);
+      delete fm.tag;
+      if (tags.length) fm.tags = tags; else delete fm.tags;
+    }, keepDates(file));
   } catch (err) {
     reportError(`Couldn't untag ${file.basename}`, err);
   }
@@ -419,8 +357,7 @@ function rewriteFrontmatterTags(fm, map) {
     const list = frontmatterTagList(fm[field]);
     const next = [...new Set(list.map((t) => map(t) ?? t).filter(Boolean))];
     if (next.length === list.length && next.every((t, i) => t === list[i])) continue;
-    if (next.length) fm[field] = next;
-    else delete fm[field];
+    if (next.length) fm[field] = next; else delete fm[field];
     changed = true;
   }
   return changed;
@@ -450,9 +387,9 @@ class TagIndex {
 
   clear() {
     this.tagRoot = { children: new Map(), parent: null };
-    this.tagMap = new Map(); // lowercased tag path -> node
+    this.tagMap = new Map();   // lowercased tag path -> node
     this.untagged = new Set(); // note paths with no tags
-    this.byFile = new Map(); // note path -> keys of the tags it's filed under
+    this.byFile = new Map();   // note path -> keys of the tags it's filed under
   }
 
   rebuild() {
@@ -471,10 +408,7 @@ class TagIndex {
   add(file) {
     if (this.isHidden(file.path)) return;
     const tags = fileTags(this.app, file);
-    if (!tags.length) {
-      this.untagged.add(file.path);
-      return;
-    }
+    if (!tags.length) { this.untagged.add(file.path); return; }
     const keys = [];
     for (const t of tags) {
       const node = this.ensure(t);
@@ -501,10 +435,7 @@ class TagIndex {
   /** Paths of notes tagged with this node's tag or any tag nested under it. */
   pathsUnder(node) {
     const paths = new Set();
-    const collect = (n) => {
-      n.files.forEach((p) => paths.add(p));
-      n.children.forEach(collect);
-    };
+    const collect = (n) => { n.files.forEach((p) => paths.add(p)); n.children.forEach(collect); };
     collect(node);
     return paths;
   }
@@ -523,15 +454,7 @@ class TagIndex {
       const childKey = part.toLowerCase();
       let child = node.children.get(childKey);
       if (!child) {
-        child = {
-          name: part,
-          path,
-          key: path.toLowerCase(),
-          children: new Map(),
-          files: new Set(),
-          parent: node,
-          childKey,
-        };
+        child = { name: part, path, key: path.toLowerCase(), children: new Map(), files: new Set(), parent: node, childKey };
         node.children.set(childKey, child);
         this.tagMap.set(child.key, child);
       }
@@ -611,8 +534,7 @@ function sortFiles(files, sortOrder) {
   const m = dir === 'asc' ? 1 : -1;
   const stat = field === 'created' ? 'ctime' : 'mtime';
   return files.sort((a, b) =>
-    field === 'title' ? m * collator.compare(a.basename, b.basename) : m * (a.stat[stat] - b.stat[stat]),
-  );
+    field === 'title' ? m * collator.compare(a.basename, b.basename) : m * (a.stat[stat] - b.stat[stat]));
 }
 
 /**
@@ -673,9 +595,9 @@ class ThumbnailCache {
     this.app = app;
     this.concurrency = concurrency;
     this.max = max;
-    this.ready = new Map(); // key -> blob URL | null, least recently used first
+    this.ready = new Map();   // key -> blob URL | null, least recently used first
     this.pending = new Map(); // key -> {promise, wanted: [() => boolean]}
-    this.latest = new Map(); // image path -> its newest key, to free stale URLs
+    this.latest = new Map();  // image path -> its newest key, to free stale URLs
     this.queue = [];
     this.active = 0;
   }
@@ -697,20 +619,16 @@ class ThumbnailCache {
     const k = this.key(file, px);
     if (this.ready.has(k)) return Promise.resolve(lruGet(this.ready, k));
     const pending = this.pending.get(k);
-    if (pending) {
-      pending.wanted.push(isWanted);
-      return pending.promise;
-    }
+    if (pending) { pending.wanted.push(isWanted); return pending.promise; }
     const entry = { wanted: [isWanted] };
-    entry.promise = this.enqueue(() => (entry.wanted.some((w) => w()) ? this.make(file, px) : SKIPPED)).then((url) => {
-      this.pending.delete(k);
-      if (url === SKIPPED) return undefined;
-      this.forgetOlder(file.path, k);
-      lruSet(this.ready, k, url, this.max, (old) => {
-        if (old) URL.revokeObjectURL(old);
+    entry.promise = this.enqueue(() => (entry.wanted.some((w) => w()) ? this.make(file, px) : SKIPPED))
+      .then((url) => {
+        this.pending.delete(k);
+        if (url === SKIPPED) return undefined;
+        this.forgetOlder(file.path, k);
+        lruSet(this.ready, k, url, this.max, (old) => { if (old) URL.revokeObjectURL(old); });
+        return url;
       });
-      return url;
-    });
     this.pending.set(k, entry);
     return entry.promise;
   }
@@ -808,16 +726,13 @@ class IconPicker extends Modal {
       reset.addEventListener('click', () => this.choose(null));
     }
     this.grid = contentEl.createDiv('lynx-icon-grid');
-    this.observer = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          setIcon(e.target, e.target.dataset.icon);
-          this.observer.unobserve(e.target);
-        }
-      },
-      { root: this.grid, rootMargin: '200px' },
-    );
+    this.observer = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        setIcon(e.target, e.target.dataset.icon);
+        this.observer.unobserve(e.target);
+      }
+    }, { root: this.grid, rootMargin: '200px' });
 
     input.addEventListener('input', () => this.render(input.value));
     input.addEventListener('keydown', (e) => {
@@ -836,15 +751,9 @@ class IconPicker extends Modal {
     this.observer.disconnect();
     this.grid.empty();
     const hits = q ? this.ids.filter((i) => i.includes(q)) : this.ids;
-    if (!hits.length) {
-      this.grid.createDiv({ cls: 'lynx-icon-empty', text: 'No icons found' });
-      return;
-    }
+    if (!hits.length) { this.grid.createDiv({ cls: 'lynx-icon-empty', text: 'No icons found' }); return; }
     for (const id of hits) {
-      const cell = this.grid.createDiv({
-        cls: 'lynx-icon-cell clickable-icon',
-        attr: { 'aria-label': id, 'data-icon': id },
-      });
+      const cell = this.grid.createDiv({ cls: 'lynx-icon-cell clickable-icon', attr: { 'aria-label': id, 'data-icon': id } });
       if (id === this.current) cell.addClass('is-active');
       cell.addEventListener('click', () => this.choose(id));
       this.observer.observe(cell);
@@ -893,31 +802,19 @@ class RenameModal extends Dialog {
     const error = contentEl.createDiv('lynx-rename-error');
     const submit = () => {
       const v = input.value.trim();
-      if (v === this.value) {
-        this.close();
-        return;
-      }
+      if (v === this.value) { this.close(); return; }
       const msg = this.validate(v);
-      if (msg) {
-        error.setText(msg);
-        return;
-      }
+      if (msg) { error.setText(msg); return; }
       this.close();
       this.onSubmit(v);
     };
     this.addButton('Rename', 'mod-cta', submit);
     this.addButton('Cancel', '', () => this.close());
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing) {
-        e.preventDefault();
-        submit();
-      }
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); }
     });
     input.addEventListener('input', () => error.setText(''));
-    window.setTimeout(() => {
-      input.focus();
-      input.select();
-    }, 0);
+    window.setTimeout(() => { input.focus(); input.select(); }, 0);
   }
 }
 
@@ -931,10 +828,7 @@ class ConfirmModal extends Dialog {
   onOpen() {
     this.setTitle(this.titleText);
     this.contentEl.createEl('p', { text: this.text });
-    const ok = this.addButton(this.action, 'mod-warning', () => {
-      this.close();
-      this.onConfirm();
-    });
+    const ok = this.addButton(this.action, 'mod-warning', () => { this.close(); this.onConfirm(); });
     this.addButton('Cancel', '', () => this.close());
     window.setTimeout(() => ok.focus(), 0);
   }
@@ -945,8 +839,7 @@ class FolderPicker extends SuggestModal {
   constructor(app, isHidden, onPick) {
     super(app);
     this.onPick = onPick;
-    this.folders = app.vault
-      .getAllLoadedFiles()
+    this.folders = app.vault.getAllLoadedFiles()
       .filter((f) => f instanceof TFolder && !isHidden(f.path))
       .sort((a, b) => collator.compare(a.path, b.path));
     this.setPlaceholder('Move to folder…');
@@ -995,7 +888,7 @@ function searchNotes(files, texts, terms, max = MAX_RESULTS) {
     if (!terms.every((t) => title.includes(t) || text.includes(t))) continue;
     hits.push({ file, inTitle: terms.every((t) => title.includes(t)) });
   }
-  hits.sort((a, b) => b.inTitle - a.inTitle || b.file.stat.mtime - a.file.stat.mtime);
+  hits.sort((a, b) => (b.inTitle - a.inTitle) || (b.file.stat.mtime - a.file.stat.mtime));
   return hits.slice(0, max).map((h) => h.file);
 }
 
@@ -1009,10 +902,7 @@ function snippetAround(text, terms, before = 40, length = 160) {
   }
   if (at < 0) return '';
   const start = Math.max(0, at - before);
-  const piece = text
-    .slice(start, start + length)
-    .replace(/\s+/g, ' ')
-    .trim();
+  const piece = text.slice(start, start + length).replace(/\s+/g, ' ').trim();
   return (start > 0 ? '…' : '') + piece;
 }
 
@@ -1022,8 +912,7 @@ function highlightInto(el, text, terms) {
   const re = new RegExp(`(${escaped.join('|')})`, 'gi');
   text.split(re).forEach((part, i) => {
     if (!part) return;
-    if (i % 2) el.createEl('mark', { text: part });
-    else el.appendText(part);
+    if (i % 2) el.createEl('mark', { text: part }); else el.appendText(part);
   });
 }
 
@@ -1036,7 +925,7 @@ class SearchIndex {
     this.app = app;
     this.isHidden = isHidden;
     this.texts = new Map(); // note path -> lowercased text
-    this.ready = null; // promise, once building has started
+    this.ready = null;      // promise, once building has started
     this.loaded = false;
   }
 
@@ -1137,15 +1026,9 @@ class SearchModal extends SuggestModal {
 
   getSuggestions(query) {
     this.terms = parseQuery(query);
-    if (!this.terms.length) {
-      this.emptyStateText = 'Type to search notes';
-      return [];
-    }
+    if (!this.terms.length) { this.emptyStateText = 'Type to search notes'; return []; }
     if (this.omni) return this.omniSuggestions(query);
-    if (!this.index.loaded) {
-      this.emptyStateText = 'Reading notes…';
-      return [];
-    }
+    if (!this.index.loaded) { this.emptyStateText = 'Reading notes…'; return []; }
     this.emptyStateText = 'No matches';
     return this.index.search(query).map((file) => ({ file }));
   }
@@ -1178,22 +1061,14 @@ class SearchModal extends SuggestModal {
     highlightInto(el.createDiv('lynx-search-title'), file.basename, terms);
     const snippet = el.createDiv('lynx-search-snippet');
     if (excerpt !== undefined) {
-      const text = excerpt
-        .replace(/<br\s*\/?>/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (text) highlightInto(snippet, text, terms);
-      else snippet.remove();
+      const text = excerpt.replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim();
+      if (text) highlightInto(snippet, text, terms); else snippet.remove();
       return;
     }
-    this.app.vault
-      .cachedRead(file)
-      .then((text) => {
-        const s = snippetAround(text, terms);
-        if (s) highlightInto(snippet, s, terms);
-        else snippet.remove();
-      })
-      .catch(() => snippet.remove());
+    this.app.vault.cachedRead(file).then((text) => {
+      const s = snippetAround(text, terms);
+      if (s) highlightInto(snippet, s, terms); else snippet.remove();
+    }).catch(() => snippet.remove());
   }
 
   onChooseSuggestion({ file }, evt) {
@@ -1208,11 +1083,7 @@ class SearchModal extends SuggestModal {
 /** Web addresses (and stray markdown links) that Obsidian may record as unresolved note links. */
 function isWebLink(linkpath) {
   let p = linkpath;
-  try {
-    p = decodeURIComponent(linkpath);
-  } catch {
-    /* keep as is */
-  }
+  try { p = decodeURIComponent(linkpath); } catch { /* keep as is */ }
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(p) || p.includes('://') || p.includes('](');
 }
 
@@ -1246,9 +1117,10 @@ function outgoingLinks(app, file) {
   const cache = app.metadataCache.getFileCache(file);
   const found = new Map(); // keeps insertion order
   // Links and embeds are cached separately: merge them back into text order.
-  const body = [...(cache?.links ?? []).map((r) => [r, false]), ...(cache?.embeds ?? []).map((r) => [r, true])].sort(
-    ([a], [b]) => a.position.start.offset - b.position.start.offset,
-  );
+  const body = [
+    ...(cache?.links ?? []).map((r) => [r, false]),
+    ...(cache?.embeds ?? []).map((r) => [r, true]),
+  ].sort(([a], [b]) => a.position.start.offset - b.position.start.offset);
   const frontmatter = (cache?.frontmatterLinks ?? []).map((r) => [r, false]);
   for (const [ref, isEmbed] of [...frontmatter, ...body]) {
     const linkpath = getLinkpath(ref.link);
@@ -1257,8 +1129,7 @@ function outgoingLinks(app, file) {
     const dest = app.metadataCache.getFirstLinkpathDest(linkpath, file.path);
     if (dest) {
       if (dest.extension === 'md' && dest.path !== file.path) found.set(dest.path, { file: dest });
-    } else if (!isEmbed && !isAttachmentPath(linkpath)) {
-      // a missing .csv, .docx…: not a note
+    } else if (!isEmbed && !isAttachmentPath(linkpath)) { // a missing .csv, .docx…: not a note
       const k = `missing:${linkpath.toLowerCase()}`;
       if (!found.has(k)) found.set(k, { missing: linkpath });
     }
@@ -1317,7 +1188,7 @@ class NoteStrips {
   constructor(plugin) {
     this.plugin = plugin;
     this.app = plugin.app;
-    this.strips = new WeakMap(); // MarkdownView -> { source, preview, sig }
+    this.strips = new WeakMap();     // MarkdownView -> { source, preview, sig }
     this.refreshSoon = debounce(() => this.refreshAll(), 150, true);
   }
 
@@ -1348,10 +1219,8 @@ class NoteStrips {
   }
 
   markdownViews() {
-    return this.app.workspace
-      .getLeavesOfType('markdown')
-      .map((l) => l.view)
-      .filter((v) => v instanceof MarkdownView);
+    return this.app.workspace.getLeavesOfType('markdown')
+      .map((l) => l.view).filter((v) => v instanceof MarkdownView);
   }
 
   /** Each window's body, pop-outs included (every window holds at least one leaf). */
@@ -1435,9 +1304,7 @@ class NoteStrips {
     if (editorTags) this.fillTags(left, view, tags);
     if (editorLinks && (inCount || outCount)) {
       const right = el.createDiv('lynx-strip-links');
-      const label = [outCount && plural(outCount, 'linked note'), inCount && plural(inCount, 'backlinked note')]
-        .filter(Boolean)
-        .join(' · ');
+      const label = [outCount && plural(outCount, 'linked note'), inCount && plural(inCount, 'backlinked note')].filter(Boolean).join(' · ');
       const b = right.createSpan({ cls: 'lynx-strip-count', attr: { 'aria-label': label } });
       setIcon(b, 'link');
       b.createSpan({ text: String(inCount + outCount) });
@@ -1450,10 +1317,7 @@ class NoteStrips {
     const file = view.file;
     tags.forEach((t) => {
       const tag = left.createSpan({ cls: 'lynx-strip-tag', attr: { 'aria-label': `#${t}` } });
-      setIcon(
-        tag.createSpan('lynx-strip-tag-icon'),
-        this.plugin.settings.tagIcons[t.toLowerCase()] || DEFAULT_TAG_ICON,
-      );
+      setIcon(tag.createSpan('lynx-strip-tag-icon'), this.plugin.settings.tagIcons[t.toLowerCase()] || DEFAULT_TAG_ICON);
       tag.createSpan({ text: t.split('/').pop() });
       // Touch has no right-click, so a tap there opens the tag's menu.
       tag.addEventListener('click', (e) => {
@@ -1479,10 +1343,7 @@ class NoteStrips {
     const { inPaths, out } = this.collect(file); // fresh, not from the last draw
     const byName = (a, b) => collator.compare(a.basename, b.basename);
     const open = (f) => (evt) => this.app.workspace.getLeaf(Keymap.isModEvent(evt)).openFile(f);
-    const backlinks = inPaths
-      .map((p) => this.app.vault.getAbstractFileByPath(p))
-      .filter((f) => f instanceof TFile)
-      .sort(byName);
+    const backlinks = inPaths.map((p) => this.app.vault.getAbstractFileByPath(p)).filter((f) => f instanceof TFile).sort(byName);
 
     const menu = new Menu();
     const hasOut = out.length > 0;
@@ -1531,6 +1392,7 @@ class NoteStrips {
   }
 }
 
+
 // ======================================================================
 // The view
 // ======================================================================
@@ -1540,39 +1402,31 @@ class LynxView extends ItemView {
     super(leaf);
     this.plugin = plugin;
     // Note list
-    this.items = []; // TFile[] in the current list (keyboard navigation)
-    this.paths = []; // their paths, same order
-    this.entries = []; // list entries: files plus group headers
-    this.offsets = []; // top position (px) of each entry
-    this.entryIndex = new Map(); // entry key -> index
-    this.rendered = new Map(); // entry key (file path or group:…) -> element
-    this.dirty = new Set(); // paths whose rows must be rebuilt
+    this.items = [];               // TFile[] in the current list (keyboard navigation)
+    this.paths = [];               // their paths, same order
+    this.entries = [];             // list entries: files plus group headers
+    this.offsets = [];             // top position (px) of each entry
+    this.entryIndex = new Map();   // entry key -> index
+    this.rendered = new Map();     // entry key (file path or group:…) -> element
+    this.dirty = new Set();        // paths whose rows must be rebuilt
     this.previewCache = new Map(); // path -> {mtime, text}, least recently used first
-    this.activePath = null; // the open note
-    this.picked = new Set(); // multi-selection (paths); empty = just the open note
-    this.anchor = null; // where shift-click and shift-arrow ranges start
-    this.cursor = null; // the far end of a keyboard range
+    this.activePath = null;        // the open note
+    this.picked = new Set();       // multi-selection (paths); empty = just the open note
+    this.anchor = null;            // where shift-click and shift-arrow ranges start
+    this.cursor = null;            // the far end of a keyboard range
     this.raf = 0;
     this.geo = rowGeometry(plugin.settings);
     // Tag index
-    this.index = null; // TagIndex, created on first refresh
-    this.needFullIndex = true; // full rescan on next refresh (startup, folder changes)
+    this.index = null;             // TagIndex, created on first refresh
+    this.needFullIndex = true;     // full rescan on next refresh (startup, folder changes)
     this.indexChanges = new Set(); // note paths to re-index on next refresh
-    this.pendingTagKey = null; // a just-renamed tag the index hasn't caught up with yet
+    this.pendingTagKey = null;     // a just-renamed tag the index hasn't caught up with yet
   }
 
-  get s() {
-    return this.plugin.settings;
-  }
-  getViewType() {
-    return VIEW_TYPE;
-  }
-  getDisplayText() {
-    return 'Lynx';
-  }
-  getIcon() {
-    return VIEW_ICON;
-  }
+  get s() { return this.plugin.settings; }
+  getViewType() { return VIEW_TYPE; }
+  getDisplayText() { return 'Lynx'; }
+  getIcon() { return VIEW_ICON; }
 
   // ---------------- lifecycle ----------------
 
@@ -1608,10 +1462,7 @@ class LynxView extends ItemView {
     ro.observe(this.listScroll);
     const layoutRo = new ResizeObserver(() => this.updateLayout());
     layoutRo.observe(root);
-    this.register(() => {
-      ro.disconnect();
-      layoutRo.disconnect();
-    });
+    this.register(() => { ro.disconnect(); layoutRo.disconnect(); });
 
     this.registerVaultEvents();
     this.activePath = this.app.workspace.getActiveFile()?.path ?? null;
@@ -1640,29 +1491,17 @@ class LynxView extends ItemView {
       this.scheduleRefresh();
     };
     this.registerEvent(vault.on('create', (f) => touch(f)));
-    this.registerEvent(
-      vault.on('delete', (f) => {
-        this.onDelete(f);
-        touch(f);
-      }),
-    );
-    this.registerEvent(
-      vault.on('rename', (f, oldPath) => {
-        this.onRename(f, oldPath);
-        touch(f, oldPath);
-      }),
-    );
+    this.registerEvent(vault.on('delete', (f) => { this.onDelete(f); touch(f); }));
+    this.registerEvent(vault.on('rename', (f, oldPath) => { this.onRename(f, oldPath); touch(f, oldPath); }));
     this.registerEvent(metadataCache.on('changed', (f) => touch(f)));
     // Once Obsidian finishes indexing at startup, rescan so every note's tags are in.
     let resolvedOnce = metadataCache.resolved === true;
-    this.registerEvent(
-      metadataCache.on('resolved', () => {
-        if (resolvedOnce) return;
-        resolvedOnce = true;
-        this.needFullIndex = true;
-        this.scheduleRefresh();
-      }),
-    );
+    this.registerEvent(metadataCache.on('resolved', () => {
+      if (resolvedOnce) return;
+      resolvedOnce = true;
+      this.needFullIndex = true;
+      this.scheduleRefresh();
+    }));
     this.registerEvent(workspace.on('file-open', (f) => this.setActive(f ? f.path : null, true)));
   }
 
@@ -1726,21 +1565,16 @@ class LynxView extends ItemView {
     const sel = s.selection;
     const ok =
       (sel?.type === 'all' && s.showFolders) ||
-      (sel?.type === 'folder' &&
-        s.showFolders &&
-        !this.plugin.isHidden(sel.path) &&
+      (sel?.type === 'folder' && s.showFolders && !this.plugin.isHidden(sel.path) &&
         this.app.vault.getAbstractFileByPath(sel.path) instanceof TFolder) ||
       (sel?.type === 'tag' && s.showNavTags && (this.index.tagMap.has(sel.key) || sel.key === this.pendingTagKey)) ||
       (sel?.type === 'untagged' && this.showsUntagged());
     if (ok) return;
     const tag = s.showNavTags && this.index.sortedChildren()[0];
-    s.selection = s.showFolders
-      ? { type: 'all' }
-      : tag
-        ? { type: 'tag', key: tag.key }
-        : this.showsUntagged()
-          ? { type: 'untagged' }
-          : null;
+    s.selection =
+      s.showFolders ? { type: 'all' } :
+      tag ? { type: 'tag', key: tag.key } :
+      this.showsUntagged() ? { type: 'untagged' } : null;
   }
 
   select(sel) {
@@ -1774,8 +1608,7 @@ class LynxView extends ItemView {
       files = this.app.vault.getFiles().filter((f) => isListable(this.app, f) && !this.plugin.isHidden(f.path));
     } else if (sel?.type === 'folder') {
       const folder = this.app.vault.getAbstractFileByPath(sel.path);
-      if (folder instanceof TFolder)
-        files = folder.children.filter((c) => c instanceof TFile && isListable(this.app, c));
+      if (folder instanceof TFolder) files = folder.children.filter((c) => c instanceof TFile && isListable(this.app, c));
     } else if (sel?.type === 'tag') {
       const node = this.index.tagMap.get(sel.key);
       if (node) files = this.filesAt(this.index.pathsUnder(node));
@@ -1818,12 +1651,8 @@ class LynxView extends ItemView {
       const subs = this.sortedFolders(folder);
       const expanded = s.expandedFolders.includes(folder.path);
       const item = this.navItem(el, {
-        depth,
-        tree: true,
-        label: folder.name,
-        icon: folderIcon(s.folderIcons[folder.path], subs.length > 0, expanded),
-        hasChildren: subs.length > 0,
-        expanded,
+        depth, tree: true, label: folder.name, icon: folderIcon(s.folderIcons[folder.path], subs.length > 0, expanded),
+        hasChildren: subs.length > 0, expanded,
         selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
         onSelect: () => this.select({ type: 'folder', path: folder.path }),
@@ -1837,12 +1666,8 @@ class LynxView extends ItemView {
       const kids = this.index.sortedChildren(node);
       const expanded = s.expandedTags.includes(node.key);
       const item = this.navItem(el, {
-        depth,
-        tree: true,
-        label: node.name,
-        icon: tagIcon(s.tagIcons[node.key], kids.length > 0, expanded),
-        hasChildren: kids.length > 0,
-        expanded,
+        depth, tree: true, label: node.name, icon: tagIcon(s.tagIcons[node.key], kids.length > 0, expanded),
+        hasChildren: kids.length > 0, expanded,
         selected: sel?.type === 'tag' && sel.key === node.key,
         onToggle: () => this.toggleExpanded('expandedTags', node.key),
         onSelect: () => this.select({ type: 'tag', key: node.key }),
@@ -1855,15 +1680,10 @@ class LynxView extends ItemView {
     // Sections, top to bottom, with a gap between each.
     const sections = [];
     if (s.showSearch) {
-      sections.push(() =>
-        this.navItem(el, {
-          depth: 0,
-          label: 'Search',
-          icon: 'search',
-          hasChildren: false,
-          onSelect: () => new SearchModal(this.plugin).open(),
-        }),
-      );
+      sections.push(() => this.navItem(el, {
+        depth: 0, label: 'Search', icon: 'search', hasChildren: false,
+        onSelect: () => new SearchModal(this.plugin).open(),
+      }));
     }
     if (s.showFolders) {
       sections.push(() => {
@@ -1872,23 +1692,14 @@ class LynxView extends ItemView {
         const subs = this.sortedFolders(root);
         const expanded = !s.vaultCollapsed;
         const item = this.navItem(el, {
-          depth: 0,
-          tree: true,
-          label: this.app.vault.getName(),
-          icon: folderIcon(null, subs.length > 0, expanded),
-          hasChildren: subs.length > 0,
-          expanded,
+          depth: 0, tree: true, label: this.app.vault.getName(), icon: folderIcon(null, subs.length > 0, expanded),
+          hasChildren: subs.length > 0, expanded,
           selected: sel?.type === 'all',
-          onToggle: () => {
-            s.vaultCollapsed = !s.vaultCollapsed;
-            this.plugin.saveSoon();
-            this.renderNav();
-          },
+          onToggle: () => { s.vaultCollapsed = !s.vaultCollapsed; this.plugin.saveSoon(); this.renderNav(); },
           onSelect: () => this.select({ type: 'all' }),
-          onMenu: (e) =>
-            this.showFileMenu(e, root, (menu) => {
-              addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
-            }),
+          onMenu: (e) => this.showFileMenu(e, root, (menu) => {
+            addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
+          }),
         });
         this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, root));
         if (expanded) subs.forEach((f) => renderFolder(f, 1));
@@ -1899,21 +1710,14 @@ class LynxView extends ItemView {
         if (s.showNavTags) this.index.sortedChildren().forEach((n) => renderTag(n, 0));
         if (this.showsUntagged()) {
           this.navItem(el, {
-            depth: 0,
-            tree: true,
-            label: 'Untagged',
-            icon: DEFAULT_TAG_ICON,
-            hasChildren: false,
+            depth: 0, tree: true, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
             selected: sel?.type === 'untagged',
             onSelect: () => this.select({ type: 'untagged' }),
           });
         }
       });
     }
-    sections.forEach((render, i) => {
-      if (i) el.createDiv('lynx-nav-sep');
-      render();
-    });
+    sections.forEach((render, i) => { if (i) el.createDiv('lynx-nav-sep'); render(); });
     el.scrollTop = scroll;
   }
 
@@ -1941,19 +1745,14 @@ class LynxView extends ItemView {
       else o.onSelect();
     });
     if (o.hasChildren) item.addEventListener('dblclick', () => o.onToggle());
-    if (o.onMenu)
-      item.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        o.onMenu(e);
-      });
+    if (o.onMenu) item.addEventListener('contextmenu', (e) => { e.preventDefault(); o.onMenu(e); });
     return item;
   }
 
   toggleExpanded(key, id) {
     const arr = this.s[key];
     const i = arr.indexOf(id);
-    if (i >= 0) arr.splice(i, 1);
-    else arr.push(id);
+    if (i >= 0) arr.splice(i, 1); else arr.push(id);
     this.plugin.saveSoon();
     this.renderNav();
   }
@@ -1963,15 +1762,9 @@ class LynxView extends ItemView {
   /** Show a menu with Obsidian's own file/folder items (from core and other plugins) appended. */
   showFileMenu(e, file, build, after) {
     const menu = new Menu();
-    if (build) {
-      build(menu);
-      menu.addSeparator();
-    }
+    if (build) { build(menu); menu.addSeparator(); }
     this.app.workspace.trigger('file-menu', menu, file, 'file-explorer-context-menu', null);
-    if (after) {
-      menu.addSeparator();
-      after(menu);
-    }
+    if (after) { menu.addSeparator(); after(menu); }
     menu.showAtMouseEvent(e);
   }
 
@@ -1981,21 +1774,11 @@ class LynxView extends ItemView {
     addMenuItem(menu, `Open ${plural(files.length, 'file')} in new tabs`, 'copy-plus', async () => {
       for (const f of files) await this.app.workspace.getLeaf('tab').openFile(f);
     });
-    addMenuItem(menu, 'Move to…', 'folder-input', () =>
-      new FolderPicker(
-        this.app,
-        (p) => this.plugin.isHidden(p),
-        (folder) => this.moveFiles(files, folder),
-      ).open(),
-    );
+    addMenuItem(menu, 'Move to…', 'folder-input',
+      () => new FolderPicker(this.app, (p) => this.plugin.isHidden(p), (folder) => this.moveFiles(files, folder)).open());
     menu.addSeparator();
-    menu.addItem((i) =>
-      i
-        .setTitle(`Delete ${plural(files.length, 'file')}`)
-        .setIcon('trash-2')
-        .setWarning(true)
-        .onClick(() => this.confirmDelete(files)),
-    );
+    menu.addItem((i) => i.setTitle(`Delete ${plural(files.length, 'file')}`).setIcon('trash-2').setWarning(true)
+      .onClick(() => this.confirmDelete(files)));
     menu.addSeparator();
     this.app.workspace.trigger('files-menu', menu, files, 'file-explorer-context-menu', null);
     menu.showAtMouseEvent(e);
@@ -2005,13 +1788,11 @@ class LynxView extends ItemView {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
-      addMenuItem(menu, 'Icon…', 'image', () =>
-        new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
-          if (id) this.s.folderIcons[folder.path] = id;
-          else delete this.s.folderIcons[folder.path];
-          this.plugin.applySettings();
-        }).open(),
-      );
+      addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
+        if (id) this.s.folderIcons[folder.path] = id;
+        else delete this.s.folderIcons[folder.path];
+        this.plugin.applySettings();
+      }).open());
       addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHideFolder(folder));
     });
   }
@@ -2020,21 +1801,13 @@ class LynxView extends ItemView {
     const menu = new Menu();
     addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(null, node.path));
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameTag(node));
-    addMenuItem(menu, 'Icon…', 'image', () =>
-      new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
-        if (id) this.s.tagIcons[node.key] = id;
-        else delete this.s.tagIcons[node.key];
-        this.plugin.applySettings();
-      }).open(),
-    );
+    addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
+      if (id) this.s.tagIcons[node.key] = id;
+      else delete this.s.tagIcons[node.key];
+      this.plugin.applySettings();
+    }).open());
     menu.addSeparator();
-    menu.addItem((i) =>
-      i
-        .setTitle('Delete…')
-        .setIcon('trash-2')
-        .setWarning(true)
-        .onClick(() => this.confirmDeleteTag(node)),
-    );
+    menu.addItem((i) => i.setTitle('Delete…').setIcon('trash-2').setWarning(true).onClick(() => this.confirmDeleteTag(node)));
     menu.showAtMouseEvent(e);
   }
 
@@ -2063,10 +1836,7 @@ class LynxView extends ItemView {
     for (const file of files) {
       if (file.parent?.path === folder.path) continue;
       const dest = normalizePath(folder.isRoot() ? file.name : `${folder.path}/${file.name}`);
-      if (this.app.vault.getAbstractFileByPath(dest)) {
-        clashes.push(file.name);
-        continue;
-      }
+      if (this.app.vault.getAbstractFileByPath(dest)) { clashes.push(file.name); continue; }
       try {
         await this.app.fileManager.renameFile(file, dest);
         moved++;
@@ -2077,11 +1847,9 @@ class LynxView extends ItemView {
     const what = moved === 1 && files.length === 1 ? files[0].basename : plural(moved, 'file');
     if (moved) new Notice(`Moved ${what} → ${name}`);
     if (clashes.length) {
-      new Notice(
-        clashes.length === 1
-          ? `A file named ${clashes[0]} already exists in ${name}.`
-          : `${clashes.length} files weren't moved: ${name} already has files with those names.`,
-      );
+      new Notice(clashes.length === 1
+        ? `A file named ${clashes[0]} already exists in ${name}.`
+        : `${clashes.length} files weren't moved: ${name} already has files with those names.`);
     }
   }
 
@@ -2093,10 +1861,7 @@ class LynxView extends ItemView {
   revealTag(key) {
     const node = this.index.tagMap.get(key);
     if (!node) return;
-    if (!this.s.showNavTags) {
-      this.s.showNavTags = true;
-      this.plugin.saveSoon();
-    }
+    if (!this.s.showNavTags) { this.s.showNavTags = true; this.plugin.saveSoon(); }
     const exp = this.s.expandedTags;
     for (let p = node.parent; p?.key; p = p.parent) if (!exp.includes(p.key)) exp.push(p.key);
     this.select({ type: 'tag', key });
@@ -2146,13 +1911,7 @@ class LynxView extends ItemView {
           await vault.process(file, (text) => rewriteInlineTags(text, cache.tags, map), dates);
         }
         if (cache?.frontmatter && rewriteFrontmatterTags(structuredClone(cache.frontmatter), map)) {
-          await fileManager.processFrontMatter(
-            file,
-            (fm) => {
-              rewriteFrontmatterTags(fm, map);
-            },
-            dates,
-          );
+          await fileManager.processFrontMatter(file, (fm) => { rewriteFrontmatterTags(fm, map); }, dates);
         }
         changed++;
       } catch (err) {
@@ -2181,9 +1940,8 @@ class LynxView extends ItemView {
   confirmHideFolder(folder) {
     new ConfirmModal(this.app, {
       title: `Hide “${folder.name}”?`,
-      text:
-        'Lynx will stop showing this folder, its subfolders and their notes, including in tags and search. ' +
-        'Nothing is deleted. To show it again, remove it under Settings → Lynx → Advanced.',
+      text: 'Lynx will stop showing this folder, its subfolders and their notes, including in tags and search. '
+        + 'Nothing is deleted. To show it again, remove it under Settings → Lynx → Advanced.',
       action: 'Hide',
       onConfirm: () => {
         this.s.hiddenFolders.push(folder.path);
@@ -2194,8 +1952,7 @@ class LynxView extends ItemView {
 
   promptRenameFolder(folder) {
     const { vault, fileManager } = this.app;
-    const dest = (name) =>
-      normalizePath(folder.parent && !folder.parent.isRoot() ? `${folder.parent.path}/${name}` : name);
+    const dest = (name) => normalizePath(folder.parent && !folder.parent.isRoot() ? `${folder.parent.path}/${name}` : name);
     new RenameModal(this.app, {
       title: 'Rename folder',
       value: folder.name,
@@ -2254,9 +2011,7 @@ class LynxView extends ItemView {
       s.selection = { type: 'tag', key: nextSel };
       // The index catches up as Obsidian re-reads the notes; keep this selection meanwhile.
       this.pendingTagKey = nextSel;
-      window.setTimeout(() => {
-        if (this.pendingTagKey === nextSel) this.pendingTagKey = null;
-      }, 5000);
+      window.setTimeout(() => { if (this.pendingTagKey === nextSel) this.pendingTagKey = null; }, 5000);
     }
     await this.plugin.applySettings();
 
@@ -2279,11 +2034,7 @@ class LynxView extends ItemView {
       if (!accepts(e)) return;
       e.preventDefault();
       let paths;
-      try {
-        paths = JSON.parse(e.dataTransfer.getData(DRAG_MIME));
-      } catch {
-        return;
-      }
+      try { paths = JSON.parse(e.dataTransfer.getData(DRAG_MIME)); } catch { return; }
       const files = this.filesAt(Array.isArray(paths) ? paths : [paths]);
       if (files.length) handler(files);
     });
@@ -2299,22 +2050,8 @@ class LynxView extends ItemView {
     set('thumb', `${this.geo.thumb}px`);
     set('title-lines', String(layoutOf(this.s).titleLines));
     set('preview-lines', String(Math.max(1, layoutOf(this.s).previewLines)));
-    for (const k of [
-      'pad',
-      'gap',
-      'groupH',
-      'titleSize',
-      'titleLH',
-      'previewSize',
-      'previewLH',
-      'tagsSize',
-      'tagsH',
-      'tagIcon',
-    ]) {
-      set(
-        k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`),
-        `${G[k]}px`,
-      );
+    for (const k of ['pad', 'gap', 'groupH', 'titleSize', 'titleLH', 'previewSize', 'previewLH', 'tagsSize', 'tagsH', 'tagIcon']) {
+      set(k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), `${G[k]}px`);
     }
     set('pad', `${this.geo.pad}px`);
   }
@@ -2335,10 +2072,7 @@ class LynxView extends ItemView {
     this.headerTitle.setText(this.selectionLabel());
 
     for (const [k, el] of this.rendered) {
-      if (force || this.dirty.has(k) || !this.entryIndex.has(k)) {
-        el.remove();
-        this.rendered.delete(k);
-      }
+      if (force || this.dirty.has(k) || !this.entryIndex.has(k)) { el.remove(); this.rendered.delete(k); }
     }
     this.dirty.clear();
 
@@ -2350,10 +2084,7 @@ class LynxView extends ItemView {
 
   queueRender() {
     if (this.raf) return;
-    this.raf = this.contentEl.win.requestAnimationFrame(() => {
-      this.raf = 0;
-      this.renderRows();
-    });
+    this.raf = this.contentEl.win.requestAnimationFrame(() => { this.raf = 0; this.renderRows(); });
   }
 
   /** Index of the last entry starting at or above y. */
@@ -2362,8 +2093,7 @@ class LynxView extends ItemView {
     let hi = this.offsets.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (this.offsets[mid] <= y) lo = mid;
-      else hi = mid - 1;
+      if (this.offsets[mid] <= y) lo = mid; else hi = mid - 1;
     }
     return lo;
   }
@@ -2381,10 +2111,7 @@ class LynxView extends ItemView {
     const want = new Set();
     for (let i = start; i < end; i++) want.add(this.entries[i].key);
     for (const [k, el] of this.rendered) {
-      if (!want.has(k)) {
-        el.remove();
-        this.rendered.delete(k);
-      }
+      if (!want.has(k)) { el.remove(); this.rendered.delete(k); }
     }
 
     const lit = this.highlighted();
@@ -2392,7 +2119,9 @@ class LynxView extends ItemView {
       const e = this.entries[i];
       let el = this.rendered.get(e.key);
       if (!el) {
-        el = e.kind === 'group' ? this.spacer.createDiv({ cls: 'lynx-group', text: e.label }) : this.createRow(e.file);
+        el = e.kind === 'group'
+          ? this.spacer.createDiv({ cls: 'lynx-group', text: e.label })
+          : this.createRow(e.file);
         this.rendered.set(e.key, el);
       }
       el.style.top = `${this.offsets[i]}px`;
@@ -2438,43 +2167,27 @@ class LynxView extends ItemView {
     row.addEventListener('mouseover', (e) => {
       if (this.picked.size || e.buttons) return;
       this.app.workspace.trigger('hover-link', {
-        event: e,
-        source: HOVER_SOURCE,
-        hoverParent: this,
-        targetEl: row,
-        linktext: file.path,
-        sourcePath: file.path,
+        event: e, source: HOVER_SOURCE, hoverParent: this, targetEl: row,
+        linktext: file.path, sourcePath: file.path,
       });
     });
 
     row.addEventListener('click', (e) => this.onRowClick(file, e));
-    row.addEventListener('auxclick', (e) => {
-      if (e.button === 1) this.openFile(file, 'tab');
-    });
+    row.addEventListener('auxclick', (e) => { if (e.button === 1) this.openFile(file, 'tab'); });
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (this.picked.size > 1 && this.picked.has(file.path)) this.filesMenu(e, this.pickedFiles());
       else {
         this.clearPicked();
-        this.showFileMenu(e, file, null, (menu) =>
-          menu.addItem((i) =>
-            i
-              .setTitle('Delete')
-              .setIcon('trash-2')
-              .setWarning(true)
-              .onClick(() => this.confirmDelete([file])),
-          ),
-        );
+        this.showFileMenu(e, file, null, (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
+          .setWarning(true).onClick(() => this.confirmDelete([file]))));
       }
     });
     row.addEventListener('dragstart', (e) => {
       // Dragging a selected row carries the whole selection.
       const files = this.picked.has(file.path) ? this.pickedFiles() : [file];
       e.dataTransfer.setData(DRAG_MIME, JSON.stringify(files.map((f) => f.path)));
-      e.dataTransfer.setData(
-        'text/plain',
-        files.map((f) => this.app.fileManager.generateMarkdownLink(f, '')).join('\n'),
-      );
+      e.dataTransfer.setData('text/plain', files.map((f) => this.app.fileManager.generateMarkdownLink(f, '')).join('\n'));
       e.dataTransfer.effectAllowed = 'copyMove';
       if (files.length > 1) this.setDragBadge(e, plural(files.length, 'file'));
     });
@@ -2518,10 +2231,8 @@ class LynxView extends ItemView {
       this.cursor = file.path;
     } else if (Keymap.isModifier(e, 'Mod')) {
       // Start from the open note, so Cmd-click on a second row selects both.
-      if (!this.picked.size && this.activePath && this.entryIndex.has(this.activePath))
-        this.picked.add(this.activePath);
-      if (this.picked.has(file.path)) this.picked.delete(file.path);
-      else this.picked.add(file.path);
+      if (!this.picked.size && this.activePath && this.entryIndex.has(this.activePath)) this.picked.add(this.activePath);
+      if (this.picked.has(file.path)) this.picked.delete(file.path); else this.picked.add(file.path);
       this.anchor = this.cursor = file.path;
     } else {
       this.picked.clear();
@@ -2572,11 +2283,9 @@ class LynxView extends ItemView {
       img.src = ready ?? thumb.src;
       return;
     }
-    cache
-      .load(thumb.file, px, () => img.isConnected)
-      .then((url) => {
-        if (url !== undefined && img.isConnected) img.src = url ?? thumb.src;
-      });
+    cache.load(thumb.file, px, () => img.isConnected).then((url) => {
+      if (url !== undefined && img.isConnected) img.src = url ?? thumb.src;
+    });
   }
 
   fillPreview(file, el) {
@@ -2586,18 +2295,12 @@ class LynxView extends ItemView {
       return;
     }
     const hit = lruGet(this.previewCache, file.path);
-    if (hit && hit.mtime === file.stat.mtime) {
-      el.setText(hit.text);
-      return;
-    }
-    this.app.vault
-      .cachedRead(file)
-      .then((raw) => {
-        const text = extractPreview(raw, this.app.metadataCache.getFileCache(file));
-        lruSet(this.previewCache, file.path, { mtime: file.stat.mtime, text }, MAX_PREVIEWS);
-        if (el.isConnected) el.setText(text);
-      })
-      .catch(() => {});
+    if (hit && hit.mtime === file.stat.mtime) { el.setText(hit.text); return; }
+    this.app.vault.cachedRead(file).then((raw) => {
+      const text = extractPreview(raw, this.app.metadataCache.getFileCache(file));
+      lruSet(this.previewCache, file.path, { mtime: file.stat.mtime, text }, MAX_PREVIEWS);
+      if (el.isConnected) el.setText(text);
+    }).catch(() => {});
   }
 
   async openFile(file, newLeaf, opts) {
@@ -2616,7 +2319,7 @@ class LynxView extends ItemView {
       this.picked.clear();
       this.anchor = this.cursor = path;
     }
-    const i = path ? (this.entryIndex.get(path) ?? -1) : -1;
+    const i = path ? this.entryIndex.get(path) ?? -1 : -1;
     if (scroll && i >= 0) this.ensureVisible(i); // re-renders
     else this.renderRows();
   }
@@ -2633,11 +2336,7 @@ class LynxView extends ItemView {
 
   reveal(file) {
     if (!file?.parent || this.plugin.isHidden(file.path)) return;
-    if (!this.s.showFolders) {
-      this.showPane('list');
-      this.setActive(file.path, true);
-      return;
-    }
+    if (!this.s.showFolders) { this.showPane('list'); this.setActive(file.path, true); return; }
     const exp = this.s.expandedFolders;
     for (let p = file.parent.parent; p && !p.isRoot(); p = p.parent) if (!exp.includes(p.path)) exp.push(p.path);
     this.s.vaultCollapsed = false;
@@ -2649,11 +2348,7 @@ class LynxView extends ItemView {
     if (!this.items.length) return;
     const last = this.items.length - 1;
     const { paths } = this;
-    if (e.key === 'Escape' && this.picked.size) {
-      e.preventDefault();
-      this.clearPicked();
-      return;
-    }
+    if (e.key === 'Escape' && this.picked.size) { e.preventDefault(); this.clearPicked(); return; }
     if (e.key.toLowerCase() === 'a' && Keymap.isModifier(e, 'Mod')) {
       e.preventDefault();
       this.picked = new Set(paths);
@@ -2746,34 +2441,24 @@ class LynxView extends ItemView {
       this.navEl.style.transform = '';
       start = null;
     };
-    this.registerDomEvent(
-      list,
-      'touchstart',
-      (e) => {
-        if (e.touches.length !== 1 || !this.single || this.pane !== 'list') return;
-        start = { x: e.touches[0].clientX, y: e.touches[0].clientY, axis: null };
-      },
-      { passive: true },
-    );
-    this.registerDomEvent(
-      list,
-      'touchmove',
-      (e) => {
-        if (!start) return;
-        const dx = e.touches[0].clientX - start.x;
-        const dy = e.touches[0].clientY - start.y;
-        if (!start.axis) {
-          if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-          start.axis = Math.abs(dx) > Math.abs(dy) && dx > 0 ? 'x' : 'y';
-          if (start.axis === 'x') this.contentEl.addClass('is-swiping');
-        }
-        if (start.axis !== 'x') return;
-        const d = Math.max(0, dx);
-        list.style.transform = `translateX(${d}px)`;
-        this.navEl.style.transform = `translateX(${-30 + (30 * d) / (list.clientWidth || 1)}%)`;
-      },
-      { passive: true },
-    );
+    this.registerDomEvent(list, 'touchstart', (e) => {
+      if (e.touches.length !== 1 || !this.single || this.pane !== 'list') return;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, axis: null };
+    }, { passive: true });
+    this.registerDomEvent(list, 'touchmove', (e) => {
+      if (!start) return;
+      const dx = e.touches[0].clientX - start.x;
+      const dy = e.touches[0].clientY - start.y;
+      if (!start.axis) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        start.axis = Math.abs(dx) > Math.abs(dy) && dx > 0 ? 'x' : 'y';
+        if (start.axis === 'x') this.contentEl.addClass('is-swiping');
+      }
+      if (start.axis !== 'x') return;
+      const d = Math.max(0, dx);
+      list.style.transform = `translateX(${d}px)`;
+      this.navEl.style.transform = `translateX(${-30 + (30 * d) / (list.clientWidth || 1)}%)`;
+    }, { passive: true });
     this.registerDomEvent(list, 'touchend', (e) => {
       if (!start) return;
       const swiped = start.axis === 'x' && e.changedTouches[0].clientX - start.x > list.clientWidth * 0.3;
@@ -2824,25 +2509,23 @@ class LynxSettingTab extends PluginSettingTab {
       {
         type: 'group',
         heading: 'Editor',
-        items: [toggle('Tags', 'editorTags'), toggle('Links', 'editorLinks'), toggle('Properties', 'editorProps')],
+        items: [
+          toggle('Tags', 'editorTags'),
+          toggle('Links', 'editorLinks'),
+          toggle('Properties', 'editorProps'),
+        ],
       },
       // Appears once a folder has been hidden (right-click a folder). Emptying the field
       // keeps it on screen for now; it goes away the next time the tab is opened.
-      ...(this.plugin.settings.hiddenFolders.length
-        ? [
-            {
-              type: 'group',
-              heading: 'Advanced',
-              items: [
-                {
-                  name: 'Hidden folders',
-                  desc: 'Also hidden from tags and search. One folder per line.',
-                  control: { type: 'textarea', key: 'hiddenFolders', placeholder: 'Example: attachments' },
-                },
-              ],
-            },
-          ]
-        : []),
+      ...(this.plugin.settings.hiddenFolders.length ? [{
+        type: 'group',
+        heading: 'Advanced',
+        items: [{
+          name: 'Hidden folders',
+          desc: 'Also hidden from tags and search. One folder per line.',
+          control: { type: 'textarea', key: 'hiddenFolders', placeholder: 'Example: attachments' },
+        }],
+      }] : []),
     ];
   }
 
@@ -2860,10 +2543,7 @@ class LynxSettingTab extends PluginSettingTab {
   async setControlValue(key, value) {
     if (key === 'hiddenFolders') {
       // Typing fires this on every keystroke: parse now, rescan once typing pauses.
-      const paths = value
-        .split('\n')
-        .map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, ''))
-        .filter(Boolean);
+      const paths = value.split('\n').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
       this.plugin.settings.hiddenFolders = [...new Set(paths)];
       this.applyHidden();
       return;

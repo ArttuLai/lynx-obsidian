@@ -2,5 +2,19 @@
   "singleQuote": true,
   "semi": true,
   "printWidth": 120,
-  "tabWidth": 2
+  "tabWidth": 2,
+  "ignorePatterns": [
+    "/main.js",
+    "/styles.css",
+    "/test/**",
+    "/node_modules/**",
+    "/data.json",
+    "/LICENSE",
+    "/manifest.json",
+    "/package-lock.json",
+    "/package.json",
+    "/eslint.config.mjs",
+    "/.github/**",
+    "/README.md"
+  ]
 }
