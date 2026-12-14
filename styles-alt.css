@@ -13,20 +13,19 @@
 }
 
 .lynx-local-view .lynx-nav-item {
-  font-size: var(--font-ui-small);
   height: 24px;
 }
 
 .is-mobile .lynx-local-view .lynx-nav-item {
-  height: 36px;
+  height: 40px;
 }
 
 .lynx-local-view .lynx-nav-icon {
-  width: 12px;
-  height: 12px;
+  width: var(--nav-item-size);
+  height: var(--nav-item-size);
 }
 
 .lynx-local-view .lynx-nav-icon svg {
-  width: var(--font-ui-small);
-  height: var(--font-ui-small);
+  width: var(--nav-item-size);
+  height: var(--nav-item-size);
 }
