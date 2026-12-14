@@ -1745,21 +1745,18 @@ class LynxView extends ItemView {
     item.style.setProperty('--lynx-depth', String(o.depth)); // indent: see .lynx-nav-item
 
     // Leaves reserve the same space as parents, even with icons hidden.
-    let toggleSlot;
-    if (o.tree && this.s.showCarets) {
-      toggleSlot = item.createSpan('lynx-nav-icon lynx-nav-caret');
-      if (o.hasChildren) setIcon(toggleSlot, o.expanded ? 'chevron-down' : 'chevron-right');
+    const showCaret = o.tree && this.s.showCarets;
+    const showIcon = o.icon && (!o.tree || this.s.showIcons);
+    if (showCaret) {
+      const caret = item.createSpan('lynx-nav-icon lynx-nav-caret');
+      if (o.hasChildren) setIcon(caret, o.expanded ? 'chevron-down' : 'chevron-right');
     }
-    if (o.icon && (!o.tree || this.s.showIcons)) {
-      const icon = item.createSpan('lynx-nav-icon');
-      setIcon(icon, o.icon);
-      toggleSlot ??= icon;
-    }
-    item.createSpan({ cls: 'lynx-nav-label', text: o.label });
+    if (showIcon) setIcon(item.createSpan('lynx-nav-icon'), o.icon);
+    const label = item.createSpan({ cls: 'lynx-nav-label', text: o.label });
 
     item.addEventListener('click', (e) => {
-      // The icon toggles expansion only when carets are hidden.
-      if (o.hasChildren && toggleSlot && e.clientX <= toggleSlot.getBoundingClientRect().right + 2) o.onToggle();
+      // The caret, icon and gaps before the label form one full-height tap target.
+      if (o.hasChildren && (showCaret || showIcon) && e.clientX < label.getBoundingClientRect().left) o.onToggle();
       else o.onSelect();
     });
     if (o.hasChildren) item.addEventListener('dblclick', () => o.onToggle());
