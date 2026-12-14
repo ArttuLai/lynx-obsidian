@@ -68,7 +68,7 @@
   color: var(--text-on-accent);
 }
 
-/* One fixed slot per item, holding its icon */
+/* Carets and icons share the same slot size and row gap. */
 .lynx-nav-icon {
   flex: none;
   width: var(--lynx-nav-slot);
