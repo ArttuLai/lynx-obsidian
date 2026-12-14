@@ -36,4 +36,4 @@ vm.compileFunction(source, ['require', 'module', 'exports'], { filename: file })
   mod, mod.exports,
 );
 
-module.exports = { ...mod.exports.__test, obsidian };
+module.exports = { ...mod.exports.__test, LynxPlugin: mod.exports, obsidian };

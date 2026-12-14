@@ -65,6 +65,9 @@ const DEFAULT_SETTINGS = {
   // State
   navWidth: 180,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
+  tagSortOrders: {},     // lowercased tag path -> sort key
+  untaggedSortOrder: null,
+  folderSortOrders: {},  // folder path -> sort key, "/" for All Notes
   folderIcons: {},       // folder path -> icon id
   expandedFolders: [],
   expandedTags: [],
@@ -81,6 +84,12 @@ const SORT_OPTIONS = {
   'title-asc': 'Title (A–Z)',
   'title-desc': 'Title (Z–A)',
 };
+
+const SORT_GROUPS = [
+  ['File name', { 'title-asc': 'A to Z', 'title-desc': 'Z to A' }],
+  ['Modified time', { 'modified-desc': 'new to old', 'modified-asc': 'old to new' }],
+  ['Created time', { 'created-desc': 'new to old', 'created-asc': 'old to new' }],
+];
 
 const GROUP_OPTIONS = { none: 'None', date: 'Date', folder: 'Folder' };
 
@@ -1505,7 +1514,7 @@ class LynxView extends ItemView {
     this.registerEvent(workspace.on('file-open', (f) => this.setActive(f ? f.path : null, true)));
   }
 
-  /** Keep the selection, expanded folders and folder icons pointing at renamed folders. */
+  /** Keep the selection, expanded folders and folder preferences pointing at renamed folders. */
   onRename(file, oldPath) {
     const moved = (p) => (p === oldPath || p.startsWith(`${oldPath}/`) ? file.path + p.slice(oldPath.length) : p);
     const sel = this.s.selection;
@@ -1513,26 +1522,27 @@ class LynxView extends ItemView {
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
-    if (file instanceof TFolder && this.remapFolderIcons((p) => moved(p))) this.plugin.saveSoon();
+    if (file instanceof TFolder && this.remapFolderSettings(moved)) this.plugin.saveSoon();
   }
 
-  /** Forget icons of deleted folders, so a new folder of the same name starts plain. */
+  /** Forget preferences of deleted folders, so a new folder of the same name starts plain. */
   onDelete(file) {
     if (!(file instanceof TFolder)) return;
     const gone = (p) => p === file.path || p.startsWith(`${file.path}/`);
-    if (this.remapFolderIcons((p) => (gone(p) ? null : p))) this.plugin.saveSoon();
+    if (this.remapFolderSettings((p) => (gone(p) ? null : p))) this.plugin.saveSoon();
   }
 
-  /** Rekey folderIcons with `map` (null drops an entry). Returns whether anything changed. */
-  remapFolderIcons(map) {
-    const icons = this.s.folderIcons;
+  /** Move or remove overrides for a folder and its descendants. */
+  remapFolderSettings(map) {
     let changed = false;
-    for (const [p, icon] of Object.entries(icons)) {
-      const next = map(p);
-      if (next === p) continue;
-      delete icons[p];
-      if (next) icons[next] = icon;
-      changed = true;
+    for (const prefs of [this.s.folderIcons, this.s.folderSortOrders]) {
+      for (const [path, value] of Object.entries(prefs)) {
+        const next = map(path);
+        if (next === path) continue;
+        delete prefs[path];
+        if (next) prefs[next] = value;
+        changed = true;
+      }
     }
     return changed;
   }
@@ -1600,7 +1610,7 @@ class LynxView extends ItemView {
   }
 
   /** The current selection's files, sorted. */
-  computeItems() {
+  computeItems(sortOrder) {
     const sel = this.s.selection;
     let files = [];
     if (sel?.type === 'all') {
@@ -1615,7 +1625,7 @@ class LynxView extends ItemView {
     } else if (sel?.type === 'untagged') {
       files = this.filesAt(this.index.untagged);
     }
-    return sortFiles(files, this.s.sortOrder);
+    return sortFiles(files, sortOrder);
   }
 
   /** Untagged shows whenever some note is untagged. */
@@ -1699,6 +1709,7 @@ class LynxView extends ItemView {
           onSelect: () => this.select({ type: 'all' }),
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
+            this.addSortItem(menu, e, { type: 'all' });
           }),
         });
         this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, root));
@@ -1713,6 +1724,11 @@ class LynxView extends ItemView {
             depth: 0, tree: true, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
             selected: sel?.type === 'untagged',
             onSelect: () => this.select({ type: 'untagged' }),
+            onMenu: (e) => {
+              const menu = new Menu();
+              this.addSortItem(menu, e, { type: 'untagged' });
+              menu.showAtMouseEvent(e);
+            },
           });
         }
       });
@@ -1784,9 +1800,51 @@ class LynxView extends ItemView {
     menu.showAtMouseEvent(e);
   }
 
+  addSortItem(menu, e, selection) {
+    menu.addItem((item) => {
+      item.setIcon('arrow-down-wide-narrow');
+      // Desktop supports nested menus, but setSubmenu isn't part of the public API.
+      if (!Platform.isMobile && typeof item.setSubmenu === 'function') {
+        item.setTitle('Sort by');
+        this.fillSortMenu(item.setSubmenu(), selection);
+        return;
+      }
+      item.setTitle('Sort by…').onClick(() => {
+        this.contentEl.win.requestAnimationFrame(() => {
+          const choices = new Menu();
+          this.fillSortMenu(choices, selection);
+          choices.showAtMouseEvent(e);
+        });
+      });
+    });
+  }
+
+  fillSortMenu(menu, selection) {
+    const current = this.sortOverride(selection);
+    const choice = (key, label) => menu.addItem((item) => item.setTitle(label).setChecked(current === key)
+      .onClick(async () => {
+        if (key === this.sortOverride(selection)) return;
+        if (selection.type === 'untagged') this.s.untaggedSortOrder = key;
+        else {
+          const [orders, name] = this.sortMapEntry(selection);
+          if (key === null) delete orders[name];
+          else orders[name] = key;
+        }
+        await this.plugin.applySettings();
+      }));
+
+    const [field, directions] = SORT_GROUPS.find(([, options]) => Object.hasOwn(options, this.s.sortOrder));
+    choice(null, `Default (${field}, ${directions[this.s.sortOrder]})`);
+    for (const [label, options] of SORT_GROUPS) {
+      menu.addSeparator();
+      for (const [key, direction] of Object.entries(options)) choice(key, `${label} (${direction})`);
+    }
+  }
+
   folderMenu(e, folder) {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
+      this.addSortItem(menu, e, { type: 'folder', path: folder.path });
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
       addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
         if (id) this.s.folderIcons[folder.path] = id;
@@ -1800,6 +1858,7 @@ class LynxView extends ItemView {
   tagMenu(e, node) {
     const menu = new Menu();
     addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(null, node.path));
+    this.addSortItem(menu, e, { type: 'tag', key: node.key });
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameTag(node));
     addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
       if (id) this.s.tagIcons[node.key] = id;
@@ -1927,9 +1986,11 @@ class LynxView extends ItemView {
     const { key, path } = node;
     const summary = await this.retagNotes(node, (t) => retag(t, key, ''));
 
-    // Forget icons and expanded state for the deleted tags; move off the selection.
+    // Forget preferences and expanded state for the deleted tags; move off the selection.
     const s = this.s;
-    for (const k of Object.keys(s.tagIcons)) if (isTagOrChild(k, key)) delete s.tagIcons[k];
+    for (const prefs of [s.tagIcons, s.tagSortOrders]) {
+      for (const k of Object.keys(prefs)) if (isTagOrChild(k, key)) delete prefs[k];
+    }
     s.expandedTags = s.expandedTags.filter((k) => !isTagOrChild(k, key));
     if (s.selection?.type === 'tag' && isTagOrChild(s.selection.key, key)) s.selection = null;
     await this.plugin.applySettings();
@@ -1996,14 +2057,18 @@ class LynxView extends ItemView {
     const map = (t) => retag(t, oldKey, newPath);
     const summary = await this.retagNotes(node, map);
 
-    // Carry icons, expanded state and the selection over to the new name.
+    // Carry preferences, expanded state and the selection over to the new name.
     const s = this.s;
     const remap = (k) => map(k)?.toLowerCase() ?? null;
-    for (const [k, icon] of Object.entries(s.tagIcons)) {
-      const next = remap(k);
-      if (!next) continue;
-      delete s.tagIcons[k];
-      s.tagIcons[next] ??= icon;
+    for (const prefs of [s.tagIcons, s.tagSortOrders]) {
+      const moved = [];
+      for (const [k, value] of Object.entries(prefs)) {
+        const next = remap(k);
+        if (!next) continue;
+        delete prefs[k];
+        moved.push([next, value]);
+      }
+      for (const [next, value] of moved) prefs[next] ??= value;
     }
     s.expandedTags = [...new Set(s.expandedTags.map((k) => remap(k) ?? k))];
     const nextSel = s.selection?.type === 'tag' && remap(s.selection.key);
@@ -2056,11 +2121,28 @@ class LynxView extends ItemView {
     set('pad', `${this.geo.pad}px`);
   }
 
+  sortMapEntry(selection) {
+    if (selection.type === 'tag') return [this.s.tagSortOrders, selection.key];
+    return [this.s.folderSortOrders, selection.type === 'all' ? '/' : selection.path];
+  }
+
+  sortOverride(selection) {
+    if (!selection) return null;
+    if (selection.type === 'untagged') return this.s.untaggedSortOrder;
+    const [orders, name] = this.sortMapEntry(selection);
+    return orders[name] ?? null;
+  }
+
+  currentSortOrder() {
+    return this.sortOverride(this.s.selection) ?? this.s.sortOrder;
+  }
+
   refreshList(force) {
     this.applyGeometry();
-    this.items = this.computeItems();
+    const sortOrder = this.currentSortOrder();
+    this.items = this.computeItems(sortOrder);
     this.paths = this.items.map((f) => f.path);
-    this.entries = buildEntries(this.items, this.s.groupBy, this.s.sortOrder);
+    this.entries = buildEntries(this.items, this.s.groupBy, sortOrder);
     this.offsets = [];
     let y = 0;
     for (const e of this.entries) {
@@ -2559,7 +2641,7 @@ class LynxSettingTab extends PluginSettingTab {
 
 module.exports = class LynxPlugin extends Plugin {
   async onload() {
-    await this.loadSettings();
+    this.settings = await this.readSettings();
     this.saveSoon = debounce(() => this.saveSettings(), 500, true);
     this.thumbs = new ThumbnailCache(this.app);
     this.register(() => this.thumbs.clear());
@@ -2610,12 +2692,32 @@ module.exports = class LynxPlugin extends Plugin {
     return this.app.workspace.getLeaf(newLeaf || false).openFile(file);
   }
 
-  async loadSettings() {
+  async readSettings() {
     const data = (await this.loadData()) || {};
     const settings = structuredClone(DEFAULT_SETTINGS);
     // Only known keys, so retired settings drop out of data.json on next save.
     for (const key of Object.keys(settings)) if (key in data) settings[key] = data[key];
-    this.settings = settings;
+    // Folder and tag names such as "constructor" must not resolve to inherited properties.
+    settings.tagSortOrders = Object.assign(Object.create(null), settings.tagSortOrders);
+    settings.folderSortOrders = Object.assign(Object.create(null), settings.folderSortOrders);
+    return settings;
+  }
+
+  /** Apply synced preferences without sending them back or moving this device's sidebar. */
+  async onExternalSettingsChange() {
+    try {
+      const incoming = await this.readSettings();
+      const current = this.settings;
+      for (const key of ['selection', 'expandedFolders', 'expandedTags', 'vaultCollapsed', 'navWidth']) {
+        incoming[key] = current[key];
+      }
+      if (JSON.stringify(incoming) === JSON.stringify(current)) return;
+      const reindex = JSON.stringify(incoming.hiddenFolders) !== JSON.stringify(current.hiddenFolders);
+      this.settings = incoming;
+      this.refreshSettings({ reindex, refreshTab: true });
+    } catch (err) {
+      reportError("Couldn't refresh synced settings", err);
+    }
   }
 
   async saveSettings() {
@@ -2627,8 +2729,12 @@ module.exports = class LynxPlugin extends Plugin {
   }
 
   /** Save, then redraw every Lynx view with the new settings. `reindex` rescans tags too. */
-  async applySettings({ reindex = false, refreshTab = false } = {}) {
+  async applySettings(options) {
     await this.saveSettings();
+    this.refreshSettings(options);
+  }
+
+  refreshSettings({ reindex = false, refreshTab = false } = {}) {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
       if (!(leaf.view instanceof LynxView)) continue;
       if (reindex) leaf.view.needFullIndex = true;
