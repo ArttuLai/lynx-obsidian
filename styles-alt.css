@@ -1,0 +1,32 @@
+/* Lynx Local overrides originally from the Miller theme. */
+.lynx-local-view .lynx-list {
+  background: var(--background-secondary);
+}
+
+.lynx-local-view .lynx-list-header {
+  border-bottom: none;
+}
+
+/* Indentation uses the slot plus the row gap. Icons keep their own width. */
+.lynx-local-view .lynx-nav {
+  --lynx-nav-slot: 2px;
+}
+
+.lynx-local-view .lynx-nav-item {
+  font-size: var(--font-ui-small);
+  height: 24px;
+}
+
+.is-mobile .lynx-local-view .lynx-nav-item {
+  height: 36px;
+}
+
+.lynx-local-view .lynx-nav-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.lynx-local-view .lynx-nav-icon svg {
+  width: var(--font-ui-small);
+  height: var(--font-ui-small);
+}

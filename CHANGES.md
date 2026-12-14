@@ -4,6 +4,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- Load compact sidebar spacing, smaller icons and the note list background from `styles-alt.css`, independently of the active theme.
 - Folders and tags with children show a caret you can click to expand or collapse them. Sibling labels stay aligned even when a row has no caret.
 - In Navigation settings, toggle **Show carets** and **Show icons** independently for both folders and tags.
 - Change default folder icon.

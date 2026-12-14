@@ -1442,7 +1442,9 @@ class LynxView extends ItemView {
   async onOpen() {
     const root = this.contentEl;
     root.empty();
-    root.addClass('lynx-view');
+    root.addClass('lynx-view', 'lynx-local-view');
+    // Keep the stylesheet with its view so it follows pop-outs and closes with the pane.
+    if (this.plugin.altStyles) root.createEl('style', { text: this.plugin.altStyles });
 
     // Side by side when there's room; otherwise one pane at a time, sliding
     // between them (see updateLayout). The pieces for both layouts always exist.
@@ -2642,6 +2644,13 @@ class LynxSettingTab extends PluginSettingTab {
 module.exports = class LynxPlugin extends Plugin {
   async onload() {
     this.settings = await this.readSettings();
+    const { vault } = this.app;
+    const dir = this.manifest.dir ?? `${vault.configDir}/plugins/${this.manifest.id}`;
+    try {
+      this.altStyles = await vault.adapter.read(normalizePath(`${dir}/styles-alt.css`));
+    } catch (err) {
+      console.warn('Lynx Local: using base styles because styles-alt.css could not be read.', err);
+    }
     this.saveSoon = debounce(() => this.saveSettings(), 500, true);
     this.thumbs = new ThumbnailCache(this.app);
     this.register(() => this.thumbs.clear());
