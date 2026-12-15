@@ -127,9 +127,10 @@ function formatSize(bytes) {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
-/** Write options that keep a file's dates, so tag edits don't count as modifications. */
+/** Advance modified time slightly for timestamp-based sync, without moving old notes to today. */
 function keepDates(file) {
-  return { mtime: file.stat.mtime, ctime: file.stat.ctime };
+  const { mtime, ctime } = file.stat;
+  return { mtime: Math.max(mtime, Math.min(mtime + 2000, Date.now())), ctime };
 }
 
 /** "1 note", "3 notes". */
@@ -279,7 +280,7 @@ function frontmatterTagList(value) {
   return list.map((t) => String(t).replace(/^#/, ''));
 }
 
-/** Add a tag to notes (in frontmatter, keeping dates); one notice sums it up. */
+/** Add a tag to notes in frontmatter; one notice sums it up. */
 async function addTagTo(app, files, tagPath, quiet = false) {
   const key = tagPath.toLowerCase();
   const notes = files.filter((f) => f.extension === 'md');
@@ -312,7 +313,7 @@ function hasFrontmatterTag(app, file, tag) {
   return frontmatterTagList(fm?.tags ?? fm?.tag).some((t) => t.toLowerCase() === key);
 }
 
-/** Remove a tag from a note's frontmatter, keeping dates. */
+/** Remove a tag from a note's frontmatter. */
 async function removeFrontmatterTag(app, file, tag) {
   const key = tag.toLowerCase();
   try {
@@ -2674,9 +2675,11 @@ module.exports = class LynxPlugin extends Plugin {
         return true;
       },
     });
-    this.app.workspace.onLayoutReady(() => {
-      if (!this.app.workspace.getLeavesOfType(VIEW_TYPE).length) this.activate(false);
-    });
+  }
+
+  /** Open on explicit enable only, so a closed sidebar stays closed across restarts. */
+  onUserEnable() {
+    this.app.workspace.onLayoutReady(() => this.activate(false));
   }
 
   async activate(reveal) {

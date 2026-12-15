@@ -13,4 +13,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Upstream
 
-Last reviewed upstream release: 0.1.4
+Last reviewed upstream release: 0.1.6
+
+- Adopted the 0.1.5 tag timestamp fix. Tag edits advance modification time by up to two seconds to help sync tools detect changes.
+- Adopted the 0.1.5 sidebar lifecycle fix. Lynx opens when enabled and stays closed across restarts if you close it.
