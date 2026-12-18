@@ -75,7 +75,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 
 ## Settings
 
-- **Navigation:** show or hide Search, Folders and Tags.
+- **Navigation:** show or hide Search, Notes, Folders and Tags independently.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
 

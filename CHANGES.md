@@ -4,21 +4,22 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
-- **Automatically reveal active note** opens the parent folder when a note is outside the current list. Vault stays selected until you change it or use **Reveal active file**. On mobile, the drawer stays closed and scrolls to the active note when reopened. Disable automatic reveal under Navigation.
+- **Notes** lists all notes alongside Search, above the folder tree. Right-click or long-press **Notes** to create a top-level folder.
+- **Automatically reveal active note** opens the parent folder when a note is outside the current list. **Notes** stays selected until you change it or use **Reveal active file**. On mobile, the drawer stays closed and scrolls to the active note when reopened. Disable automatic reveal under Navigation.
 - The New folder, Rename folder and Rename tag dialogs use Cancel as their only close button. On phones, they float above the keyboard.
-- Right-click or long-press a folder and choose **Delete folder…** to use Obsidian’s deletion flow. Deleting the selected folder returns the list to All Notes.
+- Right-click or long-press a folder and choose **Delete folder…** to use Obsidian’s deletion flow. Deleting the selected folder returns the list to Notes by default.
 - Pin one or more notes to the top of every list they belong to. Pins follow each list’s sort order and show an accent-colored pin before the tags or, in Compact mode, before the title.
 - Load compact sidebar spacing, smaller icons and the note list background from `styles-alt.css`, independently of the active theme.
 - Tap the caret or icon to expand or collapse a folder or tag with children. Tap its label to open the note list. Sibling labels stay aligned even when a row has no caret.
 - In Navigation settings, toggle **Show carets** and **Show icons** independently for both folders and tags.
 - Change default folder icon.
-- Right-click or long-press a folder, the vault name (All Notes), a tag, or Untagged and choose **Sort by** to set its note order. Choose **Default** to follow the global sort setting.
+- Right-click or long-press a folder, **Notes**, a tag, or Untagged and choose **Sort by** to set its note order. Choose **Default** to follow the global sort setting.
 - Synced preferences, including folder and tag sort orders, update open sidebars without changing the current selection, expansion state or pane width.
 
 ## Upstream
 
 Last reviewed upstream release: 0.1.6
 
-- Ported [upstream PR #13](https://github.com/wockerwalker/lynx-obsidian/pull/13). Right-click or long-press a folder or the vault name and choose **New folder**.
+- Ported [upstream PR #13](https://github.com/wockerwalker/lynx-obsidian/pull/13). Right-click or long-press a folder or **Notes** and choose **New folder**.
 - Adopted the 0.1.5 tag timestamp fix. Tag edits advance modification time by up to two seconds to help sync tools detect changes.
 - Adopted the 0.1.5 sidebar lifecycle fix. Lynx opens when enabled and stays closed across restarts if you close it.

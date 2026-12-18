@@ -50,6 +50,7 @@ const layoutOf = (s) => DENSITY[s.density] || DENSITY.comfortable;
 const DEFAULT_SETTINGS = {
   // Navigation
   showSearch: true,
+  showNotes: true,
   showFolders: true,
   showNavTags: true,
   showCarets: true,
@@ -69,11 +70,10 @@ const DEFAULT_SETTINGS = {
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
   tagSortOrders: {},     // lowercased tag path -> sort key
   untaggedSortOrder: null,
-  folderSortOrders: {},  // folder path -> sort key, "/" for All Notes
+  folderSortOrders: {},  // folder path -> sort key, "/" for Notes
   folderIcons: {},       // folder path -> icon id
   expandedFolders: [],
   expandedTags: [],
-  vaultCollapsed: false, // the vault-name parent at the top of the folder tree
   hiddenFolders: [],     // folder paths Lynx ignores, subfolders included
   selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
 };
@@ -1574,7 +1574,7 @@ class LynxView extends ItemView {
       changed = true;
     }
     if (s.selection?.type === 'folder' && gone(s.selection.path)) {
-      s.selection = s.showFolders ? { type: 'all' } : null;
+      s.selection = s.showNotes ? { type: 'all' } : null;
       this.picked.clear();
       this.listScroll.scrollTop = 0;
       changed = true;
@@ -1624,15 +1624,17 @@ class LynxView extends ItemView {
     const s = this.s;
     const sel = s.selection;
     const ok =
-      (sel?.type === 'all' && s.showFolders) ||
+      (sel?.type === 'all' && s.showNotes) ||
       (sel?.type === 'folder' && s.showFolders && !this.plugin.isHidden(sel.path) &&
         this.app.vault.getAbstractFileByPath(sel.path) instanceof TFolder) ||
       (sel?.type === 'tag' && s.showNavTags && (this.index.tagMap.has(sel.key) || sel.key === this.pendingTagKey)) ||
       (sel?.type === 'untagged' && this.showsUntagged());
     if (ok) return;
+    if (s.showNotes) { s.selection = { type: 'all' }; return; }
+    const folder = s.showFolders && this.sortedFolders(this.app.vault.getRoot())[0];
     const tag = s.showNavTags && this.index.sortedChildren()[0];
     s.selection =
-      s.showFolders ? { type: 'all' } :
+      folder ? { type: 'folder', path: folder.path } :
       tag ? { type: 'tag', key: tag.key } :
       this.showsUntagged() ? { type: 'untagged' } : null;
   }
@@ -1665,7 +1667,7 @@ class LynxView extends ItemView {
     const sel = this.s.selection;
     let files = [];
     if (sel?.type === 'all') {
-      // The vault parent: everything, subfolders included.
+      // Notes includes files in every visible folder.
       files = this.app.vault.getFiles().filter((f) => isListable(this.app, f) && !this.plugin.isHidden(f.path));
     } else if (sel?.type === 'folder') {
       const folder = this.app.vault.getAbstractFileByPath(sel.path);
@@ -1686,7 +1688,7 @@ class LynxView extends ItemView {
 
   selectionLabel() {
     const sel = this.s.selection;
-    if (sel?.type === 'all') return this.app.vault.getName();
+    if (sel?.type === 'all') return 'Notes';
     if (sel?.type === 'folder') return this.app.vault.getAbstractFileByPath(sel.path)?.name ?? '';
     if (sel?.type === 'tag') return this.index.tagMap.get(sel.key)?.path ?? '';
     if (sel?.type === 'untagged') return 'Untagged';
@@ -1740,23 +1742,17 @@ class LynxView extends ItemView {
 
     // Sections, top to bottom, with a gap between each.
     const sections = [];
-    if (s.showSearch) {
-      sections.push(() => this.navItem(el, {
-        depth: 0, label: 'Search', icon: 'search', hasChildren: false,
-        onSelect: () => new SearchModal(this.plugin).open(),
-      }));
-    }
-    if (s.showFolders) {
+    const root = this.app.vault.getRoot();
+    if (s.showSearch || s.showNotes) {
       sections.push(() => {
-        // The vault itself is a virtual parent of every folder; selecting it lists all notes.
-        const root = this.app.vault.getRoot();
-        const subs = this.sortedFolders(root);
-        const expanded = !s.vaultCollapsed;
+        if (s.showSearch) this.navItem(el, {
+          depth: 0, label: 'Search', icon: 'search',
+          onSelect: () => new SearchModal(this.plugin).open(),
+        });
+        if (!s.showNotes) return;
         const item = this.navItem(el, {
-          depth: 0, tree: true, label: this.app.vault.getName(), icon: folderIcon(null, subs.length > 0, expanded),
-          hasChildren: subs.length > 0, expanded,
+          depth: 0, label: 'Notes', icon: 'layers',
           selected: sel?.type === 'all',
-          onToggle: () => { s.vaultCollapsed = !s.vaultCollapsed; this.plugin.saveSoon(); this.renderNav(); },
           onSelect: () => this.select({ type: 'all' }),
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
@@ -1765,12 +1761,14 @@ class LynxView extends ItemView {
           }),
         });
         this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, root));
-        if (expanded) subs.forEach((f) => renderFolder(f, 1));
       });
     }
-    if (s.showNavTags || this.showsUntagged()) {
+    const folders = s.showFolders ? this.sortedFolders(root) : [];
+    if (folders.length) sections.push(() => folders.forEach((folder) => renderFolder(folder, 0)));
+    const tags = s.showNavTags ? this.index.sortedChildren() : [];
+    if (tags.length || this.showsUntagged()) {
       sections.push(() => {
-        if (s.showNavTags) this.index.sortedChildren().forEach((n) => renderTag(n, 0));
+        tags.forEach((n) => renderTag(n, 0));
         if (this.showsUntagged()) {
           this.navItem(el, {
             depth: 0, tree: true, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
@@ -2117,9 +2115,10 @@ class LynxView extends ItemView {
           reportError(`Couldn't create folder ${v}`, err);
           return;
         }
-        if (parent.isRoot()) this.s.vaultCollapsed = false;
-        else if (!this.s.expandedFolders.includes(parent.path)) this.s.expandedFolders.push(parent.path);
-        this.plugin.saveSoon();
+        if (!parent.isRoot() && !this.s.expandedFolders.includes(parent.path)) {
+          this.s.expandedFolders.push(parent.path);
+          this.plugin.saveSoon();
+        }
         this.renderNav();
       },
     }).open();
@@ -2570,10 +2569,13 @@ class LynxView extends ItemView {
 
   reveal(file) {
     if (!file?.parent || this.plugin.isHidden(file.path)) return;
-    if (!this.s.showFolders) { this.showPane('list'); this.setActive(file.path, true); return; }
+    if (!this.s.showFolders || (file.parent.isRoot() && !this.s.showNotes)) {
+      this.showPane('list');
+      this.setActive(file.path, true);
+      return;
+    }
     const exp = this.s.expandedFolders;
     for (let p = file.parent.parent; p && !p.isRoot(); p = p.parent) if (!exp.includes(p.path)) exp.push(p.path);
-    this.s.vaultCollapsed = false;
     this.select(file.parent.isRoot() ? { type: 'all' } : { type: 'folder', path: file.parent.path });
     this.scrollToSelection();
     this.setActive(file.path, true);
@@ -2737,6 +2739,7 @@ class LynxSettingTab extends PluginSettingTab {
         heading: 'Navigation',
         items: [
           toggle('Search', 'showSearch'),
+          toggle('Notes', 'showNotes'),
           toggle('Folders', 'showFolders'),
           toggle('Tags', 'showNavTags'),
           toggle('Show carets', 'showCarets'),
@@ -2894,7 +2897,7 @@ module.exports = class LynxPlugin extends Plugin {
     try {
       const incoming = await this.readSettings();
       const current = this.settings;
-      for (const key of ['selection', 'expandedFolders', 'expandedTags', 'vaultCollapsed', 'navWidth']) {
+      for (const key of ['selection', 'expandedFolders', 'expandedTags', 'navWidth']) {
         incoming[key] = current[key];
       }
       if (JSON.stringify(incoming) === JSON.stringify(current)) return;

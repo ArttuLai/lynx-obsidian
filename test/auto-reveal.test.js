@@ -10,8 +10,8 @@ function setup() {
   const parent = { path: 'Projects/Work', parent: projects, isRoot: () => false };
   const file = { path: 'Projects/Work/Plan.md', parent, extension: 'md' };
   const view = Object.create(LynxView.prototype);
-  const settings = { autoReveal: true, showFolders: true, selection: { type: 'tag', key: 'work' },
-    expandedFolders: ['Other'], vaultCollapsed: true };
+  const settings = { autoReveal: true, showFolders: true, showNotes: true, selection: { type: 'tag', key: 'work' },
+    expandedFolders: ['Other'] };
   view.plugin = { settings, isHidden: () => false, saveSoon() {} };
   view.app = { workspace: { layoutReady: true, getActiveFile: () => file } };
   view.contentEl = { isShown: () => true };
@@ -35,7 +35,6 @@ test('outside the collection, reveal the parent and scroll both lists without co
   view.onFileOpen(file);
   assert.deepEqual(settings.selection, { type: 'folder', path: file.parent.path });
   assert.deepEqual(settings.expandedFolders, ['Other', 'Projects']);
-  assert.equal(settings.vaultCollapsed, false);
   assert.equal(view.navEl.scrollTop, 34);
   assert.equal(view.scrolledTo, 7);
   assert.equal(view.activePath, file.path);
@@ -53,7 +52,7 @@ test('existing collection members stay selected, even when their rows are offscr
   }
 });
 
-test('Vault stays selected even before indexing, but manual reveal still opens the folder', () => {
+test('Notes stays selected even before indexing, but manual reveal still opens the folder', () => {
   const { view, file, settings } = setup();
   settings.selection = { type: 'all' };
   view.onFileOpen(file);
@@ -62,7 +61,7 @@ test('Vault stays selected even before indexing, but manual reveal still opens t
   assert.equal(settings.selection.path, file.parent.path);
 });
 
-test('vault-root notes reveal All Notes', () => {
+test('vault-root notes reveal Notes', () => {
   const { view, file, settings, root } = setup();
   file.parent = root;
   file.path = 'Plan.md';
@@ -84,7 +83,6 @@ test('automatic reveal respects visibility, settings, startup, background opens 
     configure(view, file);
     view.onFileOpen(file);
     assert.equal(settings.selection.type, 'tag');
-    assert.equal(settings.vaultCollapsed, true);
   }
 });
 
@@ -120,7 +118,7 @@ test('a closed mobile drawer follows a different folder without opening', (t) =>
   assert.equal(view.navEl.scrollTop, 34);
 });
 
-test('Vault scrolls to the latest note once after the mobile drawer has height', (t) => {
+test('Notes scrolls to the latest note once after the mobile drawer has height', (t) => {
   const { view, file, settings, drawer } = mobileDrawer(t);
   settings.selection = { type: 'all' };
   view.entryIndex.set(file.path, 7);

@@ -42,7 +42,7 @@ test('folder deletion excludes the root and leaves the selection alone on cancel
 test('deleting a parent clears descendant navigation state after the vault event', () => {
   const view = Object.create(LynxView.prototype);
   view.plugin = { saveSoon() {}, settings: {
-    selection: { type: 'folder', path: 'Work/Sub' }, showFolders: true,
+    selection: { type: 'folder', path: 'Work/Sub' }, showFolders: true, showNotes: true,
     expandedFolders: ['Work', 'Work/Sub', 'Workshop'], folderIcons: {}, folderSortOrders: {},
   } };
   view.picked = new Set(['Work/Sub/A.md']);
@@ -52,4 +52,37 @@ test('deleting a parent clears descendant navigation state after the vault event
   assert.deepEqual(view.s.expandedFolders, ['Workshop']);
   assert.equal(view.picked.size, 0);
   assert.equal(view.listScroll.scrollTop, 0);
+});
+
+test('Notes shares the Search section and top-level folders have no parent row', () => {
+  const view = Object.create(LynxView.prototype);
+  const root = { children: [] };
+  const makeFolder = (name, children = []) => Object.assign(new obsidian.TFolder(), { name, path: name, children });
+  root.children.push(makeFolder('Work', [makeFolder('Meetings')]));
+  const settings = { showSearch: true, showNotes: true, showFolders: true, folderIcons: {},
+    expandedFolders: ['Work'], selection: { type: 'all' } };
+  view.app = { vault: { getRoot: () => root } };
+  view.plugin = { settings, isHidden: () => false };
+  const rows = [];
+  view.navEl = { empty() { rows.length = 0; }, createDiv() { rows.push('|'); } };
+  view.navItem = (_, row) => rows.push(row);
+  view.makeDropTarget = () => {};
+  view.showsUntagged = () => false;
+  const labels = () => rows.map((row) => row.label ?? row);
+  view.renderNav();
+  assert.deepEqual(labels(), ['Search', 'Notes', '|', 'Work', 'Meetings']);
+  assert.equal(rows[1].icon, 'layers');
+  assert.equal(rows[1].selected, true);
+  assert.equal(rows[1].onToggle, undefined);
+  assert.equal(rows[3].depth, 0);
+  assert.equal(rows[4].depth, 1);
+  settings.showFolders = false;
+  view.renderNav();
+  assert.deepEqual(labels(), ['Search', 'Notes']);
+  settings.showNotes = false;
+  settings.showFolders = true;
+  view.validateSelection();
+  view.renderNav();
+  assert.deepEqual(labels(), ['Search', '|', 'Work', 'Meetings']);
+  assert.equal(settings.selection.path, 'Work');
 });
