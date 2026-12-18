@@ -54,6 +54,7 @@ const DEFAULT_SETTINGS = {
   showNavTags: true,
   showCarets: true,
   showIcons: true,
+  autoReveal: true,
   // Notes list
   density: 'comfortable',
   sortOrder: 'modified-desc',
@@ -1493,8 +1494,19 @@ class LynxView extends ItemView {
 
     this.registerDomEvent(this.listScroll, 'scroll', () => this.queueRender());
     this.registerDomEvent(this.listScroll, 'keydown', (e) => this.onListKey(e));
-    const ro = new ResizeObserver(() => this.queueRender());
+    const ro = new ResizeObserver(() => {
+      if (this.pendingReveal) this.finishMobileReveal();
+      this.queueRender();
+    });
     ro.observe(this.listScroll);
+    if (Platform.isMobile) {
+      // A drawer can slide into view without changing size.
+      const visible = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) this.finishMobileReveal();
+      });
+      visible.observe(this.listScroll);
+      this.register(() => visible.disconnect());
+    }
     const layoutRo = new ResizeObserver(() => this.updateLayout());
     layoutRo.observe(root);
     this.register(() => { ro.disconnect(); layoutRo.disconnect(); });
@@ -1537,7 +1549,7 @@ class LynxView extends ItemView {
       this.needFullIndex = true;
       this.scheduleRefresh();
     }));
-    this.registerEvent(workspace.on('file-open', (f) => this.setActive(f ? f.path : null, true)));
+    this.registerEvent(workspace.on('file-open', (file) => this.onFileOpen(file)));
   }
 
   /** Keep the selection, expanded folders and folder preferences pointing at renamed folders. */
@@ -1626,6 +1638,7 @@ class LynxView extends ItemView {
   }
 
   select(sel) {
+    this.pendingReveal = null;
     if (JSON.stringify(sel) !== JSON.stringify(this.s.selection)) {
       this.s.selection = sel;
       this.picked.clear();
@@ -1950,7 +1963,13 @@ class LynxView extends ItemView {
     for (let n = 1; vault.getAbstractFileByPath(normalizePath(`${base}${name}.md`)); n++) name = `Untitled ${n}`;
     const content = tagPath ? `---\ntags:\n  - ${tagPath}\n---\n` : '';
     const file = await vault.create(normalizePath(`${base}${name}.md`), content);
-    await workspace.getLeaf(false).openFile(file, { state: { mode: 'source' }, eState: { rename: 'all' } });
+    // The new note may open before the tag index has caught up.
+    this.creatingNote = file;
+    try {
+      await workspace.getLeaf(false).openFile(file, { state: { mode: 'source' }, eState: { rename: 'all' } });
+    } finally {
+      this.creatingNote = null;
+    }
   }
 
   /** Move files into a folder; one notice sums it up. */
@@ -2498,6 +2517,35 @@ class LynxView extends ItemView {
     }
   }
 
+  onFileOpen(file) {
+    const { workspace } = this.app;
+    const { autoReveal, showFolders, selection } = this.s;
+    const collapsed = Platform.isMobile && this.leaf.getRoot().collapsed;
+    const follow = autoReveal && file?.parent && file !== this.creatingNote &&
+      workspace.layoutReady && workspace.getActiveFile() === file &&
+      (collapsed || this.contentEl.isShown()) && isListable(this.app, file) && !this.plugin.isHidden(file.path);
+    this.pendingReveal = null;
+    if (follow && showFolders && selection?.type !== 'all' && !this.entryIndex.has(file.path)) {
+      this.reveal(file);
+    } else {
+      this.setActive(file?.path ?? null, true);
+    }
+    // A hidden drawer may have zero height or lose its scroll position as it opens.
+    if (follow && Platform.isMobile && (collapsed || !this.listScroll.clientHeight)) {
+      this.pendingReveal = file.path;
+    }
+  }
+
+  finishMobileReveal() {
+    const path = this.pendingReveal;
+    if (!path || !this.listScroll.clientHeight || !this.contentEl.isShown()) return;
+    this.pendingReveal = null;
+    const index = this.entryIndex.get(path);
+    if (path !== this.activePath || index === undefined) return;
+    this.scrollToSelection();
+    this.ensureVisible(index);
+  }
+
   setActive(path, scroll) {
     this.activePath = path;
     if (path && !this.picked.has(path)) {
@@ -2513,6 +2561,7 @@ class LynxView extends ItemView {
   ensureVisible(i) {
     const h = this.geo.rowH;
     const sc = this.listScroll;
+    if (!sc.clientHeight) { this.renderRows(); return; }
     const top = this.offsets[i] + this.spacer.offsetTop; // offsetTop: the list's top inset
     if (top < sc.scrollTop) sc.scrollTop = top - this.spacer.offsetTop;
     else if (top + h > sc.scrollTop + sc.clientHeight) sc.scrollTop = top + h - sc.clientHeight;
@@ -2526,7 +2575,19 @@ class LynxView extends ItemView {
     for (let p = file.parent.parent; p && !p.isRoot(); p = p.parent) if (!exp.includes(p.path)) exp.push(p.path);
     this.s.vaultCollapsed = false;
     this.select(file.parent.isRoot() ? { type: 'all' } : { type: 'folder', path: file.parent.path });
+    this.scrollToSelection();
     this.setActive(file.path, true);
+  }
+
+  scrollToSelection() {
+    // Scroll only the folder tree, leaving the sidebar and editor focus alone.
+    const row = this.navEl.querySelector('.lynx-nav-item.is-selected');
+    if (row) {
+      const bounds = this.navEl.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      if (rect.top < bounds.top) this.navEl.scrollTop += rect.top - bounds.top;
+      else if (rect.bottom > bounds.bottom) this.navEl.scrollTop += rect.bottom - bounds.bottom;
+    }
   }
 
   async onListKey(e) {
@@ -2680,6 +2741,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Tags', 'showNavTags'),
           toggle('Show carets', 'showCarets'),
           toggle('Show icons', 'showIcons'),
+          toggle('Automatically reveal active note', 'autoReveal'),
         ],
       },
       {
