@@ -191,6 +191,16 @@ function isHiddenPath(hidden, path) {
   return hidden.some((h) => path === h || path.startsWith(`${h}/`));
 }
 
+function folderNameError(name) {
+  if (!name) return 'Enter a folder name.';
+  if (/[\\/:]/.test(name)) return 'Folder names can’t contain / \\ or :';
+  return null;
+}
+
+function newFolderPath(parentPath, name) {
+  return !parentPath || parentPath === '/' ? name : `${parentPath}/${name}`;
+}
+
 /** Parent folders read as open or stacked; a custom icon always wins. */
 function folderIcon(custom, hasChildren, expanded) {
   return custom || (!hasChildren ? FOLDER_ICON : expanded ? 'folder-open' : 'folder-closed');
@@ -812,9 +822,9 @@ class Dialog extends Modal {
 
 /** Single-field dialog. validate(value) returns an error message or null. */
 class RenameModal extends Dialog {
-  constructor(app, { title, value, validate, onSubmit }) {
+  constructor(app, { title, value, validate, onSubmit, submitText = 'Rename' }) {
     super(app);
-    Object.assign(this, { titleText: title, value, validate, onSubmit });
+    Object.assign(this, { titleText: title, value, validate, onSubmit, submitText });
   }
 
   onOpen() {
@@ -824,13 +834,13 @@ class RenameModal extends Dialog {
     const error = contentEl.createDiv('lynx-rename-error');
     const submit = () => {
       const v = input.value.trim();
-      if (v === this.value) { this.close(); return; }
+      if (this.value && v === this.value) { this.close(); return; }
       const msg = this.validate(v);
       if (msg) { error.setText(msg); return; }
       this.close();
       this.onSubmit(v);
     };
-    this.addButton('Rename', 'mod-cta', submit);
+    this.addButton(this.submitText, 'mod-cta', submit);
     this.addButton('Cancel', '', () => this.close());
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); }
@@ -1544,7 +1554,19 @@ class LynxView extends ItemView {
   onDelete(file) {
     if (!(file instanceof TFolder)) return;
     const gone = (p) => p === file.path || p.startsWith(`${file.path}/`);
-    if (this.remapFolderSettings((p) => (gone(p) ? null : p))) this.plugin.saveSoon();
+    const s = this.s;
+    let changed = this.remapFolderSettings((p) => (gone(p) ? null : p));
+    if (s.expandedFolders.some(gone)) {
+      s.expandedFolders = s.expandedFolders.filter((p) => !gone(p));
+      changed = true;
+    }
+    if (s.selection?.type === 'folder' && gone(s.selection.path)) {
+      s.selection = s.showFolders ? { type: 'all' } : null;
+      this.picked.clear();
+      this.listScroll.scrollTop = 0;
+      changed = true;
+    }
+    if (changed) this.plugin.saveSoon();
   }
 
   /** Move or remove overrides for a folder and its descendants. */
@@ -1724,6 +1746,7 @@ class LynxView extends ItemView {
           onSelect: () => this.select({ type: 'all' }),
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
+            addMenuItem(menu, 'New folder', 'folder-plus', () => this.promptNewFolder(root));
             this.addSortItem(menu, e, { type: 'all' });
           }),
         });
@@ -1873,6 +1896,7 @@ class LynxView extends ItemView {
   folderMenu(e, folder) {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
+      addMenuItem(menu, 'New folder', 'folder-plus', () => this.promptNewFolder(folder));
       this.addSortItem(menu, e, { type: 'folder', path: folder.path });
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
       addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
@@ -1881,7 +1905,19 @@ class LynxView extends ItemView {
         this.plugin.applySettings();
       }).open());
       addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHideFolder(folder));
+    }, folder.isRoot() ? null : (menu) => {
+      menu.addItem((i) => i.setTitle('Delete folder…').setIcon('trash-2').setWarning(true)
+        .onClick(() => this.deleteFolder(folder)));
     });
+  }
+
+  async deleteFolder(folder) {
+    if (folder.isRoot()) return;
+    try {
+      await this.app.fileManager.promptForDeletion(folder);
+    } catch (err) {
+      reportError(`Couldn't delete folder ${folder.name}`, err);
+    }
   }
 
   tagMenu(e, node) {
@@ -2040,6 +2076,35 @@ class LynxView extends ItemView {
     }).open();
   }
 
+  /** Create a folder and expand its parent without changing the selected note list. */
+  promptNewFolder(parent) {
+    const { vault } = this.app;
+    const dest = (name) => normalizePath(newFolderPath(parent.isRoot() ? '/' : parent.path, name));
+    new RenameModal(this.app, {
+      title: parent.isRoot() ? 'New folder' : `New folder in ${parent.name}`,
+      value: '',
+      submitText: 'Create',
+      validate: (v) => {
+        const err = folderNameError(v);
+        if (err) return err;
+        if (vault.getAbstractFileByPath(dest(v))) return 'A file or folder with that name already exists.';
+        return null;
+      },
+      onSubmit: async (v) => {
+        try {
+          await vault.createFolder(dest(v));
+        } catch (err) {
+          reportError(`Couldn't create folder ${v}`, err);
+          return;
+        }
+        if (parent.isRoot()) this.s.vaultCollapsed = false;
+        else if (!this.s.expandedFolders.includes(parent.path)) this.s.expandedFolders.push(parent.path);
+        this.plugin.saveSoon();
+        this.renderNav();
+      },
+    }).open();
+  }
+
   promptRenameFolder(folder) {
     const { vault, fileManager } = this.app;
     const dest = (name) => normalizePath(folder.parent && !folder.parent.isRoot() ? `${folder.parent.path}/${name}` : name);
@@ -2047,8 +2112,8 @@ class LynxView extends ItemView {
       title: 'Rename folder',
       value: folder.name,
       validate: (v) => {
-        if (!v) return 'Enter a folder name.';
-        if (/[\\/:]/.test(v)) return 'Folder names can’t contain / \\ or :';
+        const err = folderNameError(v);
+        if (err) return err;
         const existing = vault.getAbstractFileByPath(dest(v));
         if (existing && existing !== folder) return 'A file or folder with that name already exists.';
         return null;
