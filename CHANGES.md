@@ -4,6 +4,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- The New folder, Rename folder and Rename tag dialogs use Cancel as their only close button. On phones, they float above the keyboard.
 - Right-click or long-press a folder and choose **Delete folder…** to use Obsidian’s deletion flow. Deleting the selected folder returns the list to All Notes.
 - Pin one or more notes to the top of every list they belong to. Pins follow each list’s sort order and show an accent-colored pin before the tags or, in Compact mode, before the title.
 - Load compact sidebar spacing, smaller icons and the note list background from `styles-alt.css`, independently of the active theme.

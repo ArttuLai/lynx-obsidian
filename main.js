@@ -829,6 +829,7 @@ class RenameModal extends Dialog {
 
   onOpen() {
     const { contentEl } = this;
+    this.containerEl.addClass('lynx-name-dialog');
     this.setTitle(this.titleText);
     const input = contentEl.createEl('input', { type: 'text', value: this.value, cls: 'lynx-rename-input' });
     const error = contentEl.createDiv('lynx-rename-error');

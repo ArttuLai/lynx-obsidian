@@ -47,3 +47,22 @@
   position: relative;
   top: -1px;
 }
+
+.lynx-name-dialog :is(.modal-header-button:has(.lucide-x), .modal-close-button) {
+  display: none;
+}
+
+/* Reserve keyboard space outside the card, keeping the backdrop full-screen. */
+.is-phone .lynx-name-dialog {
+  padding-top: calc(var(--safe-area-inset-top, 0px) + var(--size-4-3));
+  padding-bottom: calc(max(var(--keyboard-height, 0px), var(--safe-area-inset-bottom, 0px)) + var(--size-4-3));
+}
+
+.is-phone .lynx-name-dialog .modal {
+  min-height: 0;
+  max-height: 100%;
+}
+
+.is-phone .lynx-name-dialog .modal .modal-button-container {
+  margin-bottom: var(--size-4-4);
+}
