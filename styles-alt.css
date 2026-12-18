@@ -29,3 +29,21 @@
   width: var(--nav-item-size);
   height: var(--nav-item-size);
 }
+
+.lynx-local-view .lynx-row-pin {
+  flex: none;
+  color: var(--text-accent);
+}
+
+.lynx-local-view .lynx-row-title .lynx-row-pin {
+  margin-right: 4px;
+}
+
+.lynx-local-view .lynx-row-pin svg.svg-icon {
+  display: inline-block;
+  width: var(--lynx-tag-icon);
+  height: var(--lynx-tag-icon);
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+}

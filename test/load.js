@@ -25,7 +25,7 @@ for (const name of ['Plugin', 'ItemView', 'PluginSettingTab', 'SuggestModal', 'M
 
 const NAMES = [
   'retag', 'isTagOrChild', 'rewriteInlineTags', 'rewriteFrontmatterTags', 'frontmatterTagList',
-  'tagNameError', 'parseQuery', 'searchNotes', 'snippetAround', 'isHiddenPath', 'LynxView',
+  'tagNameError', 'parseQuery', 'searchNotes', 'snippetAround', 'isHiddenPath', 'buildEntries', 'LynxView',
 ];
 
 const file = path.join(__dirname, '..', 'main.js');

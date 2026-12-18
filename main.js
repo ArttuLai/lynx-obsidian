@@ -64,6 +64,7 @@ const DEFAULT_SETTINGS = {
   editorProps: false,    // show the properties block (hidden by default)
   // State
   navWidth: 180,
+  pinned: [],            // vault-relative paths, shared across lists
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
   tagSortOrders: {},     // lowercased tag path -> sort key
   untaggedSortOrder: null,
@@ -551,7 +552,18 @@ function sortFiles(files, sortOrder) {
  * Turn a sorted file list into list entries, optionally with group headers.
  * Files keep their sort order inside each group.
  */
-function buildEntries(files, groupBy, sortOrder) {
+function buildEntries(files, groupBy, sortOrder, pinned) {
+  if (!pinned.size) return groupEntries(files, groupBy, sortOrder);
+  // Partition after sorting so each list keeps its own order within the pins.
+  const top = [], rest = [];
+  for (const file of files) {
+    if (pinned.has(file.path)) top.push({ kind: 'file', key: file.path, file, pinned: true });
+    else rest.push(file);
+  }
+  return top.concat(groupEntries(rest, groupBy, sortOrder));
+}
+
+function groupEntries(files, groupBy, sortOrder) {
   const plain = () => files.map((file) => ({ kind: 'file', key: file.path, file }));
   if (groupBy === 'none' || !files.length) return plain();
 
@@ -1784,9 +1796,26 @@ class LynxView extends ItemView {
     menu.showAtMouseEvent(e);
   }
 
+  addPinItem(menu, files) {
+    const pinned = new Set(this.s.pinned);
+    const pin = files.some((file) => !pinned.has(file.path));
+    const count = files.length > 1 ? ' ' + plural(files.length, 'file') : '';
+    addMenuItem(menu, pin ? `Pin${count} to top` : `Unpin${count}`, pin ? 'pin' : 'pin-off', () => {
+      // Settings may have synced while the menu was open.
+      const paths = new Set(this.s.pinned);
+      for (const file of files) {
+        if (pin) paths.add(file.path);
+        else paths.delete(file.path);
+      }
+      this.s.pinned = [...paths];
+      return this.plugin.applySettings();
+    });
+  }
+
   /** Menu for several selected files: Lynx's own actions plus other plugins' 'files-menu' items. */
   filesMenu(e, files) {
     const menu = new Menu();
+    this.addPinItem(menu, files);
     addMenuItem(menu, `Open ${plural(files.length, 'file')} in new tabs`, 'copy-plus', async () => {
       for (const f of files) await this.app.workspace.getLeaf('tab').openFile(f);
     });
@@ -2140,9 +2169,10 @@ class LynxView extends ItemView {
   refreshList(force) {
     this.applyGeometry();
     const sortOrder = this.currentSortOrder();
-    this.items = this.computeItems(sortOrder);
+    this.entries = buildEntries(this.computeItems(sortOrder), this.s.groupBy, sortOrder, new Set(this.s.pinned));
+    // Keyboard navigation and range selection follow the displayed rows.
+    this.items = this.entries.filter((e) => e.kind === 'file').map((e) => e.file);
     this.paths = this.items.map((f) => f.path);
-    this.entries = buildEntries(this.items, this.s.groupBy, sortOrder);
     this.offsets = [];
     let y = 0;
     for (const e of this.entries) {
@@ -2203,7 +2233,7 @@ class LynxView extends ItemView {
       if (!el) {
         el = e.kind === 'group'
           ? this.spacer.createDiv({ cls: 'lynx-group', text: e.label })
-          : this.createRow(e.file);
+          : this.createRow(e.file, e.pinned);
         this.rendered.set(e.key, el);
       }
       el.style.top = `${this.offsets[i]}px`;
@@ -2216,7 +2246,7 @@ class LynxView extends ItemView {
     }
   }
 
-  createRow(file) {
+  createRow(file, pinned) {
     const s = this.s;
     const row = this.spacer.createDiv('lynx-row');
     // On phones, long-press opens the menu and drag would fight scrolling.
@@ -2224,10 +2254,16 @@ class LynxView extends ItemView {
 
     const inner = row.createDiv('lynx-row-inner');
     const text = inner.createDiv('lynx-row-text');
-    text.createDiv({ cls: 'lynx-row-title', text: file.basename });
+    const title = text.createDiv({ cls: 'lynx-row-title', text: file.basename });
     const lay = layoutOf(s);
     if (lay.previewLines > 0) this.fillPreview(file, text.createDiv('lynx-row-preview'));
-    if (lay.showTags) this.renderRowTags(file, text.createDiv('lynx-row-tags'));
+    const tags = lay.showTags ? text.createDiv('lynx-row-tags') : null;
+    if (pinned) {
+      const pin = (tags || title).createSpan({ cls: 'lynx-row-pin', attr: { 'aria-label': 'Pinned', role: 'img' } });
+      setIcon(pin, 'pin');
+      if (!tags) title.prepend(pin);
+    }
+    if (tags) this.renderRowTags(file, tags);
     if (lay.showImages) this.renderThumb(file, inner);
 
     // Hover comes from a real mouse only, so taps never leave a row "stuck" hovered.
@@ -2261,7 +2297,8 @@ class LynxView extends ItemView {
       if (this.picked.size > 1 && this.picked.has(file.path)) this.filesMenu(e, this.pickedFiles());
       else {
         this.clearPicked();
-        this.showFileMenu(e, file, null, (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
+        this.showFileMenu(e, file, (menu) => this.addPinItem(menu, [file]),
+          (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
           .setWarning(true).onClick(() => this.confirmDelete([file]))));
       }
     });
@@ -2650,6 +2687,8 @@ module.exports = class LynxPlugin extends Plugin {
       console.warn('Lynx Local: using base styles because styles-alt.css could not be read.', err);
     }
     this.saveSoon = debounce(() => this.saveSettings(), 500, true);
+    this.registerEvent(vault.on('rename', (file, oldPath) => this.remapPins(oldPath, file.path)));
+    this.registerEvent(vault.on('delete', (file) => this.remapPins(file.path, null)));
     this.thumbs = new ThumbnailCache(this.app);
     this.register(() => this.thumbs.clear());
     this.search = new SearchIndex(this.app, (p) => this.isHidden(p));
@@ -2699,6 +2738,16 @@ module.exports = class LynxPlugin extends Plugin {
     const view = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0]?.view;
     if (view instanceof LynxView) return view.openFile(file, newLeaf);
     return this.app.workspace.getLeaf(newLeaf || false).openFile(file);
+  }
+
+  /** Track file and folder changes even while the sidebar is closed. */
+  remapPins(oldPath, newPath) {
+    const matches = (p) => p === oldPath || p.startsWith(oldPath + '/');
+    if (!this.settings.pinned.some(matches)) return;
+    this.settings.pinned = newPath === null
+      ? this.settings.pinned.filter((p) => !matches(p))
+      : [...new Set(this.settings.pinned.map((p) => matches(p) ? newPath + p.slice(oldPath.length) : p))];
+    this.saveSoon();
   }
 
   async readSettings() {
