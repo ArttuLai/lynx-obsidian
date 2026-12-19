@@ -23,6 +23,8 @@ for (const name of ['Plugin', 'ItemView', 'PluginSettingTab', 'SuggestModal', 'M
   obsidian[name] = class extends Stub {};
 }
 
+obsidian.Modal.prototype.open = function () {};
+
 const NAMES = [
   'retag', 'isTagOrChild', 'rewriteInlineTags', 'rewriteFrontmatterTags', 'frontmatterTagList',
   'tagNameError', 'folderNameError', 'newFolderPath', 'parseQuery', 'searchNotes', 'snippetAround', 'isHiddenPath', 'buildEntries', 'LynxView',

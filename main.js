@@ -1572,7 +1572,7 @@ class LynxView extends ItemView {
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
-    this.remapFolderSettings(moved);
+    this.remapPreferences('folder', moved);
     if (changed) this.plugin.saveSoon();
   }
 
@@ -1581,7 +1581,7 @@ class LynxView extends ItemView {
     if (!(file instanceof TFolder)) return;
     const gone = (p) => p === file.path || p.startsWith(`${file.path}/`);
     const s = this.s;
-    let changed = this.remapFolderSettings((p) => (gone(p) ? null : p));
+    let changed = this.remapPreferences('folder', (p) => (gone(p) ? null : p));
     if (s.expandedFolders.some(gone)) {
       s.expandedFolders = s.expandedFolders.filter((p) => !gone(p));
       changed = true;
@@ -1595,16 +1595,23 @@ class LynxView extends ItemView {
     if (changed) this.plugin.saveSoon();
   }
 
-  /** Move or remove overrides for a folder and its descendants. */
-  remapFolderSettings(map) {
+  /** Return the original key to keep a preference, a new key to move it, or null to delete it. */
+  remapPreferences(type, map) {
+    const tags = type === 'tag';
+    const settings = tags ? [this.s.tagIcons, this.s.tagSortOrders] : [this.s.folderIcons, this.s.folderSortOrders];
     let changed = false;
-    for (const prefs of [this.s.folderIcons, this.s.folderSortOrders]) {
-      for (const [path, value] of Object.entries(prefs)) {
-        const next = map(path);
-        if (next === path) continue;
-        delete prefs[path];
-        if (next) prefs[next] = value;
+    for (const prefs of settings) {
+      const moved = [];
+      for (const [key, value] of Object.entries(prefs)) {
+        const next = map(key);
+        if (next === key) continue;
+        delete prefs[key];
+        if (next !== null) moved.push([next, value]);
         changed = true;
+      }
+      // When merging tags, keep any preferences already set on the destination.
+      for (const [key, value] of moved) {
+        if (!tags || !Object.hasOwn(prefs, key)) prefs[key] = value;
       }
     }
     return changed;
@@ -1923,17 +1930,22 @@ class LynxView extends ItemView {
     }
   }
 
+  addIconItem(menu, setting, key) {
+    addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s[setting][key()], (id) => {
+      const icons = this.s[setting];
+      if (id) icons[key()] = id;
+      else delete icons[key()];
+      this.plugin.applySettings();
+    }).open());
+  }
+
   folderMenu(e, folder) {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
       addMenuItem(menu, 'New folder', 'folder-plus', () => this.promptNewFolder(folder));
       this.addSortItem(menu, e, { type: 'folder', path: folder.path });
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
-      addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
-        if (id) this.s.folderIcons[folder.path] = id;
-        else delete this.s.folderIcons[folder.path];
-        this.plugin.applySettings();
-      }).open());
+      this.addIconItem(menu, 'folderIcons', () => folder.path);
       addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHideFolder(folder));
     }, folder.isRoot() ? null : (menu) => {
       menu.addItem((i) => i.setTitle('Delete folder…').setIcon('trash-2').setWarning(true)
@@ -1955,11 +1967,7 @@ class LynxView extends ItemView {
     addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(null, node.path));
     this.addSortItem(menu, e, { type: 'tag', key: node.key });
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameTag(node));
-    addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
-      if (id) this.s.tagIcons[node.key] = id;
-      else delete this.s.tagIcons[node.key];
-      this.plugin.applySettings();
-    }).open());
+    this.addIconItem(menu, 'tagIcons', () => node.key);
     menu.addSeparator();
     menu.addItem((i) => i.setTitle('Delete…').setIcon('trash-2').setWarning(true).onClick(() => this.confirmDeleteTag(node)));
     menu.showAtMouseEvent(e);
@@ -2096,9 +2104,7 @@ class LynxView extends ItemView {
 
     // Forget preferences and expanded state for the deleted tags; move off the selection.
     const s = this.s;
-    for (const prefs of [s.tagIcons, s.tagSortOrders]) {
-      for (const k of Object.keys(prefs)) if (isTagOrChild(k, key)) delete prefs[k];
-    }
+    this.remapPreferences('tag', (k) => isTagOrChild(k, key) ? null : k);
     s.expandedTags = s.expandedTags.filter((k) => !isTagOrChild(k, key));
     if (s.selection?.type === 'tag' && isTagOrChild(s.selection.key, key)) s.selection = null;
     await this.plugin.applySettings();
@@ -2198,16 +2204,7 @@ class LynxView extends ItemView {
     // Carry preferences, expanded state and the selection over to the new name.
     const s = this.s;
     const remap = (k) => map(k)?.toLowerCase() ?? null;
-    for (const prefs of [s.tagIcons, s.tagSortOrders]) {
-      const moved = [];
-      for (const [k, value] of Object.entries(prefs)) {
-        const next = remap(k);
-        if (!next) continue;
-        delete prefs[k];
-        moved.push([next, value]);
-      }
-      for (const [next, value] of moved) prefs[next] ??= value;
-    }
+    this.remapPreferences('tag', (k) => remap(k) ?? k);
     s.expandedTags = [...new Set(s.expandedTags.map((k) => remap(k) ?? k))];
     const nextSel = s.selection?.type === 'tag' && remap(s.selection.key);
     if (nextSel) {
