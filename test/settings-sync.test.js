@@ -4,6 +4,25 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { LynxPlugin, LynxView } = require('./load');
 
+test('folder and tag icons treat inherited property names as ordinary names', async () => {
+  const plugin = new LynxPlugin();
+  plugin.loadData = async () => null;
+  const settings = await plugin.readSettings();
+  for (const icons of [settings.folderIcons, settings.tagIcons]) {
+    assert.equal(icons.constructor, undefined);
+    assert.equal(icons.__proto__, undefined);
+    icons.constructor = 'star';
+    icons.__proto__ = 'book';
+  }
+  plugin.loadData = async () => JSON.parse(JSON.stringify(settings));
+  const saved = await plugin.readSettings();
+  for (const icons of [saved.folderIcons, saved.tagIcons]) {
+    assert.equal(icons.constructor, 'star');
+    assert.equal(icons.__proto__, 'book');
+    assert.equal(icons.toString, undefined);
+  }
+});
+
 test('external settings refresh each view without saving or navigating away', async () => {
   const plugin = new LynxPlugin();
   let data = { selection: { type: 'folder', path: 'Work' }, expandedFolders: ['Work'], navWidth: 250 };

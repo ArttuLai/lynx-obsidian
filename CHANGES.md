@@ -4,6 +4,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- Folder and tag icons now work with names like `constructor` and `__proto__`.
 - Pressing `h` in the notes list returns to the selected collection, including nested tags. Use **Reveal active file** to jump to the note’s folder.
 - Bind **Focus notes list** and **Focus navigation tree** in Hotkeys. Use `j` and `k` for live previews, `h` and `l` to navigate between panes, and Escape to return to the editor.
 - Entering a collection from the tree selects the active note if present or previews the first note. Empty collections keep focus in the tree.

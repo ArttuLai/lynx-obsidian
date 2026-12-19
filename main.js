@@ -3040,8 +3040,9 @@ module.exports = class LynxPlugin extends Plugin {
     // Only known keys, so retired settings drop out of data.json on next save.
     for (const key of Object.keys(settings)) if (key in data) settings[key] = data[key];
     // Folder and tag names such as "constructor" must not resolve to inherited properties.
-    settings.tagSortOrders = Object.assign(Object.create(null), settings.tagSortOrders);
-    settings.folderSortOrders = Object.assign(Object.create(null), settings.folderSortOrders);
+    for (const key of ['tagIcons', 'folderIcons', 'tagSortOrders', 'folderSortOrders']) {
+      settings[key] = Object.assign(Object.create(null), settings[key]);
+    }
     return settings;
   }
 
