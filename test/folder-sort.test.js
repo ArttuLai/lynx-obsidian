@@ -62,14 +62,14 @@ test('renaming a folder saves each affected path even without icons or sort over
 
 test('icon menus apply choices to the latest settings and folder path', (t) => {
   const view = setup();
-  let picker;
-  t.mock.method(obsidian.Modal.prototype, 'open', function () { picker = this; });
+  const open = t.mock.method(obsidian.Modal.prototype, 'open');
   for (const setting of ['folderIcons', 'tagIcons']) {
     let path = 'work';
     view.s[setting][path] = 'star';
     const item = { setTitle() { return this; }, setIcon() { return this; }, onClick(fn) { this.click = fn; } };
     view.addIconItem({ addItem: (build) => build(item) }, setting, () => path);
     item.click();
+    const picker = open.mock.calls.at(-1).this;
     assert.equal(picker.current, 'star');
     view.s[setting] = { other: 'book' };
     if (setting === 'folderIcons') path = 'new';
