@@ -2615,6 +2615,22 @@ class LynxView extends ItemView {
 
   focusTree() {
     this.showPane('nav');
+    this.navIndex = this.navRows.findIndex((row) => row.selected);
+    // A selected folder or tag may be hidden inside a collapsed branch.
+    const sel = this.s.selection;
+    if (this.navIndex < 0 && (sel?.type === 'folder' || sel?.type === 'tag')) {
+      const expanded = sel.type === 'folder' ? this.s.expandedFolders : this.s.expandedTags;
+      const parts = (sel.type === 'folder' ? sel.path : sel.key).split('/');
+      const before = expanded.length;
+      for (let i = 1; i < parts.length; i++) {
+        const parent = parts.slice(0, i).join('/');
+        if (!expanded.includes(parent)) expanded.push(parent);
+      }
+      if (expanded.length !== before) {
+        this.plugin.saveSoon();
+        this.renderNav();
+      }
+    }
     this.navEl.addClass('is-keyboard');
     this.navEl.focus({ preventScroll: true });
     this.markNavCursor();
@@ -2686,11 +2702,7 @@ class LynxView extends ItemView {
       e.stopPropagation();
       if (this.previewTask && !['j', 'k'].includes(e.key)) await this.previewTask;
       if (e.key === 'Escape' && this.picked.size) return this.clearPicked();
-      if (e.key === 'h') {
-        const file = this.items[this.paths.indexOf(this.activePath)];
-        if (file && this.s.showFolders) this.reveal(file);
-        return this.focusTree();
-      }
+      if (e.key === 'h') return this.focusTree();
       if (e.key === 'Escape') return this.focusEditor();
       if (e.key === 'l' || e.key === 'Enter') {
         if (this.items.length && !this.entryIndex.has(this.activePath)) {

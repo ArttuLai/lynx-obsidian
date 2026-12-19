@@ -41,7 +41,7 @@ function setup() {
   return view;
 }
 
-test('j and k preview in display order, h goes to the note’s parent and l focuses the editor', async () => {
+test('j and k preview in display order, h returns to the selected tag and l focuses the editor', async () => {
   const v = setup();
   const press = (name) => v.onListKey(key(v.listScroll, name));
   v.focusList();
@@ -54,12 +54,28 @@ test('j and k preview in display order, h goes to the note’s parent and l focu
   assert.deepEqual(v.previews, ['A', 'Pinned']);
   await press('l');
   assert.equal(v.focus, 'editor');
-  v.reveal = (file) => { v.revealed = file.path; };
+  v.navRows[3].selected = true;
+  v.plugin.settings.selection = v.navRows[3].collection;
+  v.reveal = () => assert.fail('must preserve the tag');
   await press('h');
-  assert.equal(v.revealed, 'Pinned');
+  assert.equal(v.navIndex, 3);
   assert.equal(v.focus, 'tree');
   v.onNavKey(key(v.navEl, 'Escape'));
   assert.equal(v.focus, 'editor');
+});
+
+test('h reopens collapsed ancestors of the selected nested tag', async () => {
+  const v = setup();
+  const selection = { type: 'tag', key: 'work/projects/todo' };
+  Object.assign(v.plugin.settings, { selection, expandedTags: ['work'] });
+  v.plugin.saveSoon = () => {};
+  v.renderNav = () => {
+    assert.deepEqual(v.s.expandedTags, ['work', 'work/projects']);
+    v.navIndex = v.navRows.push({ collection: selection, selected: true }) - 1;
+  };
+  await v.onListKey(key(v.listScroll, 'h'));
+  assert.equal(v.navRows[v.navIndex].collection, selection);
+  assert.equal(v.focus, 'tree');
 });
 
 test('rapid j repeats land on the requested note before Enter leaves the list', async () => {

@@ -84,7 +84,7 @@ Entering a collection from the tree keeps the active note in view if it belongs 
 | Key | Notes list | Navigation tree |
 | --- | --- | --- |
 | `j` / `k` | Preview the next or previous note | Move down or up and update the list |
-| `h` | Go to the open note’s folder, or the selected collection if the note is outside the list | Collapse the current branch or move to its parent |
+| `h` | Return to the selected collection in the tree | Collapse the current branch or move to its parent |
 | `l` | Focus the editor | Expand a closed branch or enter the list |
 | `Enter` | Focus the editor | Enter the list or open Search |
 | `Space` | | Toggle expansion |
