@@ -549,13 +549,13 @@ function makeDateGrouper(now = new Date()) {
   };
 }
 
-/** Sort files in place by a SORT_OPTIONS key. */
-function sortFiles(files, sortOrder) {
+/** Shared by full sorts and checks against a changed note's neighbors. */
+function fileComparator(sortOrder) {
   const [field, dir] = sortOrder.split('-');
   const m = dir === 'asc' ? 1 : -1;
   const stat = field === 'created' ? 'ctime' : 'mtime';
-  return files.sort((a, b) =>
-    field === 'title' ? m * collator.compare(a.basename, b.basename) : m * (a.stat[stat] - b.stat[stat]));
+  return (a, b) =>
+    field === 'title' ? m * collator.compare(a.basename, b.basename) : m * (a.stat[stat] - b.stat[stat]);
 }
 
 /**
@@ -604,7 +604,7 @@ function groupEntries(files, groupBy, sortOrder) {
   const entries = [];
   for (const g of list) {
     entries.push({ kind: 'group', key: `group:${g.key}`, label: g.label });
-    for (const file of g.files) entries.push({ kind: 'file', key: file.path, file });
+    for (const file of g.files) entries.push({ kind: 'file', key: file.path, file, groupKey: g.key });
   }
   return entries;
 }
@@ -1447,7 +1447,7 @@ class LynxView extends ItemView {
     this.offsets = [];             // top position (px) of each entry
     this.entryIndex = new Map();   // entry key -> index
     this.rendered = new Map();     // entry key (file path or group:…) -> element
-    this.dirty = new Set();        // paths whose rows must be rebuilt
+    this.dirty = new Set();        // paths to re-index and redraw on the next vault refresh
     this.previewCache = new Map(); // path -> {mtime, text}, least recently used first
     this.activePath = null;        // the open note
     this.picked = new Set();       // multi-selection (paths); empty = just the open note
@@ -1458,7 +1458,6 @@ class LynxView extends ItemView {
     // Tag index
     this.index = null;             // TagIndex, created on first refresh
     this.needFullIndex = true;     // full rescan on next refresh (startup, folder changes)
-    this.indexChanges = new Set(); // note paths to re-index on next refresh
     this.pendingTagKey = null;     // a just-renamed tag the index hasn't caught up with yet
   }
 
@@ -1543,7 +1542,6 @@ class LynxView extends ItemView {
       for (const p of [file?.path, oldPath]) {
         if (!p) continue;
         this.dirty.add(p);
-        this.indexChanges.add(p);
         this.previewCache.delete(p);
       }
       this.scheduleRefresh();
@@ -1626,12 +1624,21 @@ class LynxView extends ItemView {
 
   refresh(force) {
     if (!this.navEl) return;
+    const full = this.needFullIndex;
     const treeChanged = this.syncIndex();
     const previous = this.s.selection;
     this.validateSelection();
+    const changed = !sameCollection(previous, this.s.selection);
     if (force || treeChanged) this.renderNav();
-    else if (!sameCollection(previous, this.s.selection)) this.updateNavSelection();
-    this.refreshList(force);
+    else if (changed) this.updateNavSelection();
+    if (force || full || changed || this.listNeedsRebuild()) {
+      this.refreshList(force);
+    } else {
+      // A tag's spelling can change without changing its lowercase key.
+      if (treeChanged && this.s.selection?.type === 'tag') this.headerTitle.setText(this.selectionLabel());
+      this.refreshDirtyRows();
+    }
+    this.dirty.clear();
   }
 
   /** Update membership and report whether the navigation tree needs rebuilding. */
@@ -1643,10 +1650,9 @@ class LynxView extends ItemView {
     if (full) {
       this.index.rebuild();
       this.needFullIndex = false;
-    } else if (this.indexChanges.size) {
-      this.index.update(this.indexChanges);
+    } else if (this.dirty.size) {
+      this.index.update(this.dirty);
     }
-    this.indexChanges.clear();
     return full || untagged !== this.showsUntagged() || (this.s.showNavTags && version !== this.index.treeVersion);
   }
 
@@ -1727,7 +1733,7 @@ class LynxView extends ItemView {
     } else if (sel?.type === 'untagged') {
       files = this.filesAt(this.index.untagged);
     }
-    return sortFiles(files, sortOrder);
+    return files.sort(fileComparator(sortOrder));
   }
 
   /** Untagged shows whenever some note is untagged. */
@@ -2305,8 +2311,60 @@ class LynxView extends ItemView {
     return this.sortOverride(this.s.selection) ?? this.s.sortOrder;
   }
 
+  belongsToCollection(file) {
+    if (!(file instanceof TFile)) return false;
+    const sel = this.s.selection;
+    if (sel?.type === 'all') return isListable(this.app, file) && !this.plugin.isHidden(file.path);
+    if (sel?.type === 'folder') return file.parent?.path === sel.path && isListable(this.app, file);
+    if (sel?.type === 'untagged') return this.index.untagged.has(file.path);
+    if (sel?.type === 'tag') {
+      return this.index.byFile.get(file.path)?.some(({ node }) => isTagOrChild(node.key, sel.key)) ?? false;
+    }
+    return false;
+  }
+
+  /** Check only changed files. Group headers and the end of the pins bound each sorted run. */
+  listNeedsRebuild() {
+    const sortOrder = this.currentSortOrder();
+    const compare = fileComparator(sortOrder);
+    const dates = this.s.groupBy === 'date';
+    if (dates && this.listDay !== new Date().toDateString()) return true;
+    let dateGroup;
+    for (const path of this.dirty) {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      const i = this.entryIndex.get(path);
+      if (this.belongsToCollection(file) !== (i !== undefined)) return true;
+      if (i === undefined) continue;
+      const entry = this.entries[i];
+      if (entry.file !== file) return true;
+      if (dates && !entry.pinned) {
+        dateGroup ??= makeDateGrouper();
+        const time = sortOrder.startsWith('created-') ? file.stat.ctime : file.stat.mtime;
+        if (dateGroup(time).key !== entry.groupKey) return true;
+      }
+      const prev = this.entries[i - 1];
+      const next = this.entries[i + 1];
+      if (prev?.file && prev.pinned === entry.pinned && compare(prev.file, file) > 0) return true;
+      if (next?.file && next.pinned === entry.pinned && compare(file, next.file) > 0) return true;
+    }
+    return false;
+  }
+
+  refreshDirtyRows() {
+    // Compact rows only show the title and pin, neither changes on a content edit.
+    if (this.s.density === 'compact') return;
+    for (const path of this.dirty) {
+      const row = this.rendered.get(path);
+      if (!row) continue;
+      const entry = this.entries[this.entryIndex.get(path)];
+      row.empty();
+      this.fillRow(row, entry.file, entry.pinned);
+    }
+  }
+
   refreshList(force) {
     this.applyGeometry();
+    this.listDay = this.s.groupBy === 'date' ? new Date().toDateString() : null;
     const sortOrder = this.currentSortOrder();
     this.entries = buildEntries(this.computeItems(sortOrder), this.s.groupBy, sortOrder, new Set(this.s.pinned));
     // Layout includes group headers. Keyboard navigation and selection skip them.
@@ -2334,8 +2392,6 @@ class LynxView extends ItemView {
     for (const [k, el] of this.rendered) {
       if (force || this.dirty.has(k) || !this.entryIndex.has(k)) { el.remove(); this.rendered.delete(k); }
     }
-    this.dirty.clear();
-
     this.spacer.style.height = `${y}px`;
     this.emptyEl.setText(this.items.length ? '' : 'No notes');
     this.emptyEl.toggle(this.items.length === 0);
@@ -2394,12 +2450,8 @@ class LynxView extends ItemView {
     }
   }
 
-  createRow(file, pinned) {
+  fillRow(row, file, pinned) {
     const s = this.s;
-    const row = this.spacer.createDiv('lynx-row');
-    // On phones, long-press opens the menu and drag would fight scrolling.
-    row.draggable = !Platform.isPhone;
-
     const inner = row.createDiv('lynx-row-inner');
     const text = inner.createDiv('lynx-row-text');
     const title = text.createDiv({ cls: 'lynx-row-title', text: file.basename });
@@ -2413,6 +2465,13 @@ class LynxView extends ItemView {
     }
     if (tags) this.renderRowTags(file, tags);
     if (lay.showImages) this.renderThumb(file, inner);
+  }
+
+  createRow(file, pinned) {
+    const row = this.spacer.createDiv('lynx-row');
+    // On phones, long-press opens the menu and drag would fight scrolling.
+    row.draggable = !Platform.isPhone;
+    this.fillRow(row, file, pinned);
 
     // Hover comes from a real mouse only, so taps never leave a row "stuck" hovered.
     // Hovering also hides the separator above, which belongs to the previous row.
