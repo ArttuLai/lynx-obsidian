@@ -12,6 +12,11 @@
   border-bottom: none;
 }
 
+/* Obsidian's inert startup snapshot can contain expired thumbnail URLs. */
+body[inert] .lynx-local-view .lynx-row-thumb img {
+  visibility: hidden;
+}
+
 /* Indentation uses the slot plus the row gap. Icons keep their own width. */
 .lynx-local-view .lynx-nav {
   --lynx-nav-slot: 2px;
