@@ -1473,7 +1473,7 @@ class LynxView extends ItemView {
 
     // Side by side when there's room; otherwise one pane at a time, sliding
     // between them (see updateLayout). The pieces for both layouts always exist.
-    this.navEl = root.createDiv({ cls: 'lynx-nav', attr: { tabindex: '-1', 'aria-label': 'Navigation tree' } });
+    this.navEl = root.createDiv({ cls: 'lynx-nav', attr: { tabindex: '-1' } });
     this.registerDomEvent(this.navEl, 'keydown', (e) => this.onNavKey(e));
     this.setupDivider(root.createDiv('lynx-divider'));
 
