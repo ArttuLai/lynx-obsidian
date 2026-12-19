@@ -40,6 +40,24 @@ test('outside the collection, reveal the parent and scroll both lists without co
   assert.equal(view.activePath, file.path);
 });
 
+test('revealing a selected nested tag opens its ancestors without resetting the list', () => {
+  const { view, settings } = setup();
+  const key = 'work/projects/active';
+  settings.selection = { key, type: 'tag' };
+  settings.showNavTags = false;
+  settings.expandedTags = ['other', 'work'];
+  view.index = { tagMap: new Map([[key, {}]]) };
+  let renders = 0;
+  view.renderNav = () => renders++;
+  view.refreshList = () => assert.fail('same collection');
+  view.revealTag(key);
+  view.revealTag(key);
+  assert.equal(settings.showNavTags, true);
+  assert.deepEqual(settings.expandedTags, ['other', 'work', 'work/projects']);
+  assert.equal(view.listScroll.scrollTop, 50);
+  assert.equal(renders, 1);
+});
+
 test('existing collection members stay selected, even when their rows are offscreen', () => {
   for (const type of ['tag', 'untagged', 'folder', 'all']) {
     const { view, file, settings } = setup();

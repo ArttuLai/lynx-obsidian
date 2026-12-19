@@ -1659,16 +1659,36 @@ class LynxView extends ItemView {
       this.showsUntagged() ? { type: 'untagged' } : null;
   }
 
+  /** Open only the ancestors needed to show this collection. */
+  expandAncestors(sel) {
+    if (sel?.type !== 'folder' && sel?.type !== 'tag') return false;
+    const expanded = sel.type === 'folder' ? this.s.expandedFolders : this.s.expandedTags;
+    const path = sel.type === 'folder' ? sel.path : sel.key;
+    const before = expanded.length;
+    for (let i = path.indexOf('/'); i >= 0; i = path.indexOf('/', i + 1)) {
+      const parent = path.slice(0, i);
+      if (!expanded.includes(parent)) expanded.push(parent);
+    }
+    return expanded.length !== before;
+  }
+
   select(sel, pane = 'list') {
     this.pendingReveal = null;
-    if (JSON.stringify(sel) !== JSON.stringify(this.s.selection)) {
+    const current = this.s.selection;
+    const changed = !current || current.type !== sel.type || current.path !== sel.path || current.key !== sel.key;
+    const showTags = sel.type === 'tag' && !this.s.showNavTags;
+    if (showTags) this.s.showNavTags = true;
+    const expanded = this.expandAncestors(sel);
+    if (changed) {
       this.s.selection = sel;
       this.picked.clear();
-      this.plugin.saveSoon();
       this.listScroll.scrollTop = 0;
-      this.renderNav();
-      this.refreshList(true);
     }
+    if (changed || expanded || showTags) {
+      this.plugin.saveSoon();
+      this.renderNav();
+    }
+    if (changed) this.refreshList(true);
     this.showPane(pane);
   }
 
@@ -2027,11 +2047,7 @@ class LynxView extends ItemView {
 
   /** Select a tag in the nav, opening its parents so it's in view. */
   revealTag(key) {
-    const node = this.index.tagMap.get(key);
-    if (!node) return;
-    if (!this.s.showNavTags) { this.s.showNavTags = true; this.plugin.saveSoon(); }
-    const exp = this.s.expandedTags;
-    for (let p = node.parent; p?.key; p = p.parent) if (!exp.includes(p.key)) exp.push(p.key);
+    if (!this.index.tagMap.has(key)) return;
     this.select({ type: 'tag', key });
   }
 
@@ -2597,13 +2613,6 @@ class LynxView extends ItemView {
       this.setActive(file.path, true);
       return;
     }
-    const exp = this.s.expandedFolders;
-    const before = exp.length;
-    for (let p = file.parent.parent; p && !p.isRoot(); p = p.parent) if (!exp.includes(p.path)) exp.push(p.path);
-    if (exp.length !== before && this.s.selection?.type === 'folder' && this.s.selection.path === file.parent.path) {
-      this.plugin.saveSoon();
-      this.renderNav();
-    }
     this.select(file.parent.isRoot() ? { type: 'all' } : { type: 'folder', path: file.parent.path });
     this.scrollToSelection();
     this.setActive(file.path, true);
@@ -2627,20 +2636,9 @@ class LynxView extends ItemView {
   focusTree() {
     this.showPane('nav');
     this.navIndex = this.navRows.findIndex((row) => row.selected);
-    // A selected folder or tag may be hidden inside a collapsed branch.
-    const sel = this.s.selection;
-    if (this.navIndex < 0 && (sel?.type === 'folder' || sel?.type === 'tag')) {
-      const expanded = sel.type === 'folder' ? this.s.expandedFolders : this.s.expandedTags;
-      const parts = (sel.type === 'folder' ? sel.path : sel.key).split('/');
-      const before = expanded.length;
-      for (let i = 1; i < parts.length; i++) {
-        const parent = parts.slice(0, i).join('/');
-        if (!expanded.includes(parent)) expanded.push(parent);
-      }
-      if (expanded.length !== before) {
-        this.plugin.saveSoon();
-        this.renderNav();
-      }
+    if (this.navIndex < 0 && this.expandAncestors(this.s.selection)) {
+      this.plugin.saveSoon();
+      this.renderNav();
     }
     this.navEl.addClass('is-keyboard');
     this.navEl.focus({ preventScroll: true });
