@@ -4,6 +4,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- A slow keyboard preview no longer pulls focus back to the notes list after you click away.
 - Renaming a folder now saves updated selection, expansion and hidden folder paths even without custom icons or sorting.
 
 - Folder and tag icons now work with names like `constructor` and `__proto__`.

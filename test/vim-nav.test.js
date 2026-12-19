@@ -78,6 +78,19 @@ test('h reopens collapsed ancestors of the selected nested tag', async () => {
   assert.equal(v.focus, 'tree');
 });
 
+test('a delayed preview leaves focus in the editor after the user clicks away', async () => {
+  const v = setup();
+  let finish;
+  v.app.workspace.getLeaf().openFile = () => new Promise((resolve) => { finish = resolve; });
+  v.focusList();
+  const opening = v.onListKey(key(v.listScroll, 'j'));
+  v.focusEditor();
+  finish();
+  await opening;
+  assert.equal(v.activePath, 'A');
+  assert.equal(v.focus, 'editor');
+});
+
 test('rapid j repeats land on the requested note before Enter leaves the list', async () => {
   const v = setup();
   const presses = ['j', 'j', 'j', 'Enter'].map((name) => v.onListKey(key(v.listScroll, name)));

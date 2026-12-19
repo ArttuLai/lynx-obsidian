@@ -2754,6 +2754,7 @@ class LynxView extends ItemView {
 
   previewNote(path) {
     this.picked.clear();
+    this.listScroll.addClass('is-keyboard');
     // Key repeats may arrive before the previous note finishes opening.
     this.previewPath = path;
     this.ensureVisible(this.entryIndex.get(path));
@@ -2770,8 +2771,6 @@ class LynxView extends ItemView {
         await this.app.workspace.getLeaf(false).openFile(file, { active: false });
         if (this.previewPath !== path) continue;
         this.setActive(path, true);
-        this.listScroll.addClass('is-keyboard');
-        this.listScroll.focus({ preventScroll: true });
         break;
       }
     } catch (err) {
