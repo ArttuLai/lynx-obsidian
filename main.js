@@ -1306,9 +1306,12 @@ class NoteStrips {
     place(st.preview, view.previewMode?.containerEl.querySelector(':scope > .markdown-preview-sizer > .mod-header'));
 
     const file = view.file;
-    const data = this.collect(file);
     const { editorTags, editorLinks, tagIcons } = this.plugin.settings;
-    const sig = JSON.stringify([file.path, data.tags, data.inCount, data.outCount, tagIcons, editorTags, editorLinks]);
+    const tags = editorTags ? fileTags(this.app, file) : [];
+    const links = editorLinks ? this.collectLinks(file) : null;
+    const data = { tags, inCount: links?.inPaths.length ?? 0, outCount: links?.out.length ?? 0 };
+    const icons = tags.map((tag) => tagIcons[tag.toLowerCase()]);
+    const sig = JSON.stringify([file.path, data, icons, editorTags, editorLinks]);
     if (sig === st.sig) return;
     st.sig = sig;
     for (const el of [st.source, st.preview]) this.fill(el, view, data);
@@ -1322,13 +1325,12 @@ class NoteStrips {
     return el;
   }
 
-  collect(file) {
-    const tags = fileTags(this.app, file);
+  collectLinks(file) {
     const out = outgoingLinks(this.app, file);
     // A note linked both ways is listed (and counted) once, under Linked Notes.
     const linked = new Set(out.map((l) => l.file?.path));
     const inPaths = incomingPaths(this.app.metadataCache.resolvedLinks, file.path).filter((p) => !linked.has(p));
-    return { tags, inPaths, out, inCount: inPaths.length, outCount: out.length };
+    return { inPaths, out };
   }
 
   fill(el, view, { tags, inCount, outCount }) {
@@ -1374,7 +1376,7 @@ class NoteStrips {
   /** Links in the order they appear, then backlinks A–Z; picking one opens it here (Cmd/Ctrl: new tab). */
   linksMenu(e, view) {
     const file = view.file;
-    const { inPaths, out } = this.collect(file); // fresh, not from the last draw
+    const { inPaths, out } = this.collectLinks(file); // fresh, not from the last draw
     const byName = (a, b) => collator.compare(a.basename, b.basename);
     const open = (f) => (evt) => this.app.workspace.getLeaf(Keymap.isModEvent(evt)).openFile(f);
     const backlinks = inPaths.map((p) => this.app.vault.getAbstractFileByPath(p)).filter((f) => f instanceof TFile).sort(byName);
