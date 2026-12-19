@@ -2067,13 +2067,20 @@ class LynxView extends ItemView {
       const cache = metadataCache.getFileCache(file);
       const dates = keepDates(file); // taken before the first write changes them
       try {
+        let edited = false;
         if (cache?.tags?.some((t) => map(t.tag.slice(1)) !== null)) {
-          await vault.process(file, (text) => rewriteInlineTags(text, cache.tags, map), dates);
+          await vault.process(file, (text) => {
+            const next = rewriteInlineTags(text, cache.tags, map);
+            edited = next !== text;
+            return next;
+          }, dates);
         }
         if (cache?.frontmatter && rewriteFrontmatterTags(structuredClone(cache.frontmatter), map)) {
-          await fileManager.processFrontMatter(file, (fm) => { rewriteFrontmatterTags(fm, map); }, dates);
+          await fileManager.processFrontMatter(file, (fm) => {
+            if (rewriteFrontmatterTags(fm, map)) edited = true;
+          }, dates);
         }
-        changed++;
+        if (edited) changed++;
       } catch (err) {
         console.error(`Lynx: failed to update tags in ${file.path}`, err);
         failed++;

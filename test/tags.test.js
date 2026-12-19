@@ -125,7 +125,7 @@ test('retagNotes rewrites inline and frontmatter tags across notes', async () =>
   assert.deepEqual(files.get('a.md').fm.tags, ['job']);
   assert.equal(files.get('b.md').text, 'two #job/x and #keep');
   assert.equal(files.get('c.md').text, 'nothing here');
-  assert.match(summary, /notes?/);
+  assert.equal(summary, '2 notes');
 });
 
 test('retagNotes counts a failing note and carries on', async () => {
@@ -144,9 +144,19 @@ test('retagNotes counts a failing note and carries on', async () => {
   assert.equal(files.get('b.md').text, '#job');
 });
 
-// Known quirk: a tag skipped because the note changed since indexing still counts
-// the note as changed. Flip `todo` off once retagNotes counts only real edits.
-test('retagNotes does not count a note whose only tag was skipped as stale', { todo: 'counts it as changed today' }, async () => {
+test('retagNotes counts only actual frontmatter edits when deleting tags', async () => {
+  const { view, files } = vaultOf({
+    'a.md': { text: '', fm: { tags: ['work'] } },
+    'b.md': { text: '', fm: { tags: ['work'] } },
+  });
+  files.get('b.md').fm.tags = ['other'];
+  const summary = await view.retagNotes({}, (tag) => retag(tag, 'work', ''));
+  assert.equal(summary, '1 note');
+  assert.deepEqual(files.get('a.md').fm, {});
+  assert.deepEqual(files.get('b.md').fm.tags, ['other']);
+});
+
+test('retagNotes does not count a note whose only tag was skipped as stale', async () => {
   const { view, files, caches } = vaultOf({ 'a.md': { text: 'x #work' } });
   files.get('a.md').text = 'xx #work'; // edited after the cache was built: offsets are off by one
   caches.get('a.md').tags = inlineTags('x #work');
