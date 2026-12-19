@@ -10,7 +10,7 @@ const vm = require('node:vm');
 class Stub {}
 const obsidian = {
   Platform: { isPhone: false },
-  getAllTags: () => [],
+  getAllTags: (cache) => cache.tags?.map((t) => t.tag) ?? [],
   getLinkpath: (s) => s,
   normalizePath: (s) => s,
   debounce: (fn) => fn,

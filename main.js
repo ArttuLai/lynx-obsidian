@@ -401,44 +401,51 @@ class TagIndex {
     this.tagRoot = { children: new Map(), parent: null };
     this.tagMap = new Map();   // lowercased tag path -> node
     this.untagged = new Set(); // note paths with no tags
-    this.byFile = new Map();   // note path -> keys of the tags it's filed under
+    this.byFile = new Map();   // note path -> original tag spellings and their nodes
+    this.treeVersion = 0;
   }
 
   rebuild() {
     this.clear();
-    for (const f of this.app.vault.getMarkdownFiles()) this.add(f);
+    for (const f of this.app.vault.getMarkdownFiles()) this.indexFile(f);
   }
 
   update(paths) {
     for (const p of paths) {
-      this.remove(p);
       const f = this.app.vault.getAbstractFileByPath(p);
-      if (f instanceof TFile && f.extension === 'md') this.add(f);
+      if (f instanceof TFile && f.extension === 'md') this.indexFile(f);
+      else this.remove(p);
     }
   }
 
-  add(file) {
-    if (this.isHidden(file.path)) return;
+  indexFile(file) {
+    const { path } = file;
+    if (this.isHidden(path)) return this.remove(path);
     const tags = fileTags(this.app, file);
-    if (!tags.length) { this.untagged.add(file.path); return; }
-    const keys = [];
-    for (const t of tags) {
-      const node = this.ensure(t);
+    const previous = this.byFile.get(path);
+    // Keep the nodes referenced by menus, even for a tag with just one note.
+    if (previous?.length === tags.length && previous.every((t, i) => t.tag === tags[i])) return;
+    if (!tags.length && this.untagged.has(path)) return;
+    if (previous) this.remove(path, new Set(tags));
+    else this.untagged.delete(path);
+    if (!tags.length) { this.untagged.add(path); return; }
+    const entries = [];
+    for (const tag of tags) {
+      const node = this.ensure(tag);
       if (!node) continue;
-      node.files.add(file.path);
-      keys.push(node.key);
+      node.files.add(path);
+      entries.push({ tag, node });
     }
-    this.byFile.set(file.path, keys);
+    this.byFile.set(path, entries);
   }
 
-  remove(path) {
+  remove(path, keepTags) {
     this.untagged.delete(path);
-    const keys = this.byFile.get(path);
-    if (!keys) return;
+    const entries = this.byFile.get(path);
+    if (!entries) return;
     this.byFile.delete(path);
-    for (const k of keys) {
-      const node = this.tagMap.get(k);
-      if (!node) continue;
+    for (const { tag, node } of entries) {
+      if (keepTags?.has(tag)) continue;
       node.files.delete(path);
       this.prune(node);
     }
@@ -469,6 +476,7 @@ class TagIndex {
         child = { name: part, path, key: path.toLowerCase(), children: new Map(), files: new Set(), parent: node, childKey };
         node.children.set(childKey, child);
         this.tagMap.set(child.key, child);
+        this.treeVersion++;
       }
       node = child;
     }
@@ -480,6 +488,7 @@ class TagIndex {
     while (node && node !== this.tagRoot && !node.files.size && !node.children.size) {
       node.parent.children.delete(node.childKey);
       this.tagMap.delete(node.key);
+      this.treeVersion++;
       node = node.parent;
     }
   }
@@ -1423,6 +1432,10 @@ class NoteStrips {
 // The view
 // ======================================================================
 
+function sameCollection(a, b) {
+  return a?.type === b?.type && a?.path === b?.path && a?.key === b?.key;
+}
+
 class LynxView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
@@ -1613,22 +1626,28 @@ class LynxView extends ItemView {
 
   refresh(force) {
     if (!this.navEl) return;
-    this.syncIndex();
+    const treeChanged = this.syncIndex();
+    const previous = this.s.selection;
     this.validateSelection();
-    this.renderNav();
+    if (force || treeChanged) this.renderNav();
+    else if (!sameCollection(previous, this.s.selection)) this.updateNavSelection();
     this.refreshList(force);
   }
 
-  /** Bring the tag index up to date: full scan only when needed, else just the changed notes. */
+  /** Update membership and report whether the navigation tree needs rebuilding. */
   syncIndex() {
     if (!this.index) this.index = new TagIndex(this.app, (p) => this.plugin.isHidden(p));
-    if (this.needFullIndex) {
+    const full = this.needFullIndex;
+    const version = this.index.treeVersion;
+    const untagged = this.showsUntagged();
+    if (full) {
       this.index.rebuild();
       this.needFullIndex = false;
     } else if (this.indexChanges.size) {
       this.index.update(this.indexChanges);
     }
     this.indexChanges.clear();
+    return full || untagged !== this.showsUntagged() || (this.s.showNavTags && version !== this.index.treeVersion);
   }
 
   /** If the selection no longer exists (or its section is hidden), fall back to the first item. */
@@ -1666,8 +1685,7 @@ class LynxView extends ItemView {
 
   select(sel, pane = 'list') {
     this.pendingReveal = null;
-    const current = this.s.selection;
-    const changed = !current || current.type !== sel.type || current.path !== sel.path || current.key !== sel.key;
+    const changed = !sameCollection(this.s.selection, sel);
     const showTags = sel.type === 'tag' && !this.s.showNavTags;
     if (showTags) this.s.showNavTags = true;
     const expanded = this.expandAncestors(sel);
@@ -1676,10 +1694,9 @@ class LynxView extends ItemView {
       this.picked.clear();
       this.listScroll.scrollTop = 0;
     }
-    if (changed || expanded || showTags) {
-      this.plugin.saveSoon();
-      this.renderNav();
-    }
+    if (changed || expanded || showTags) this.plugin.saveSoon();
+    if (expanded || showTags) this.renderNav();
+    else if (changed) this.updateNavSelection();
     if (changed) this.refreshList(true);
     this.showPane(pane);
   }
@@ -1735,21 +1752,34 @@ class LynxView extends ItemView {
       .sort((a, b) => collator.compare(a.name, b.name));
   }
 
+  updateNavSelection() {
+    if (!this.navRows) return;
+    const sel = this.s.selection;
+    this.navIndex = -1;
+    for (let i = 0; i < this.navRows.length; i++) {
+      const row = this.navRows[i];
+      const selected = !!row.collection && sameCollection(row.collection, sel);
+      if (selected) this.navIndex = i;
+      if (selected !== !!row.selected) {
+        row.selected = selected;
+        row.item.toggleClass('is-selected', selected);
+      }
+    }
+    if (this.navRows.length && this.navEl.doc.activeElement === this.navEl) this.markNavCursor();
+  }
+
   renderNav() {
     const el = this.navEl;
     const scroll = el.scrollTop;
     this.navRows = [];
     el.empty();
     const { s } = this;
-    const sel = s.selection;
-
     const renderFolder = (folder, depth) => {
       const subs = this.sortedFolders(folder);
       const expanded = s.expandedFolders.includes(folder.path);
       const item = this.navItem(el, {
         depth, tree: true, label: folder.name, icon: folderIcon(s.folderIcons[folder.path], subs.length > 0, expanded),
         hasChildren: subs.length > 0, expanded,
-        selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
         collection: { type: 'folder', path: folder.path },
         onMenu: (e) => this.folderMenu(e, folder),
@@ -1764,7 +1794,6 @@ class LynxView extends ItemView {
       const item = this.navItem(el, {
         depth, tree: true, label: node.name, icon: tagIcon(s.tagIcons[node.key], kids.length > 0, expanded),
         hasChildren: kids.length > 0, expanded,
-        selected: sel?.type === 'tag' && sel.key === node.key,
         onToggle: () => this.toggleExpanded('expandedTags', node.key),
         collection: { type: 'tag', key: node.key },
         onMenu: (e) => this.tagMenu(e, node),
@@ -1785,7 +1814,6 @@ class LynxView extends ItemView {
         if (!s.showNotes) return;
         const item = this.navItem(el, {
           depth: 0, label: 'Notes', icon: 'layers',
-          selected: sel?.type === 'all',
           collection: { type: 'all' },
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
@@ -1805,7 +1833,6 @@ class LynxView extends ItemView {
         if (this.showsUntagged()) {
           this.navItem(el, {
             depth: 0, tree: true, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
-            selected: sel?.type === 'untagged',
             collection: { type: 'untagged' },
             onMenu: (e) => {
               const menu = new Menu();
@@ -1818,14 +1845,12 @@ class LynxView extends ItemView {
     }
     sections.forEach((render, i) => { if (i) el.createDiv('lynx-nav-sep'); render(); });
     el.scrollTop = scroll;
-    this.navIndex = this.navRows.findIndex((row) => row.selected);
-    if (this.navRows.length && el.doc.activeElement === el) this.markNavCursor();
+    this.updateNavSelection();
   }
 
   navItem(parent, o) {
     const item = parent.createDiv('lynx-nav-item');
     this.navRows.push({ ...o, item });
-    if (o.selected) item.addClass('is-selected');
     item.style.setProperty('--lynx-depth', String(o.depth)); // indent: see .lynx-nav-item
 
     // Search and Notes reserve the caret slot when tree icons occupy the next column.

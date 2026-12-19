@@ -65,7 +65,12 @@ test('Notes shares the Search section and top-level folders have no parent row',
   view.plugin = { settings, isHidden: () => false };
   const rows = [];
   view.navEl = { empty() { rows.length = 0; }, createDiv() { rows.push('|'); } };
-  view.navItem = (_, row) => rows.push(row);
+  view.navEl.doc = {};
+  view.navItem = (_, row) => {
+    row.item = { toggleClass() {} };
+    view.navRows.push(row);
+    rows.push(row);
+  };
   view.makeDropTarget = () => {};
   view.showsUntagged = () => false;
   const labels = () => rows.map((row) => row.label ?? row);
