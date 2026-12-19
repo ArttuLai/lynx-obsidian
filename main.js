@@ -1560,13 +1560,20 @@ class LynxView extends ItemView {
 
   /** Keep the selection, expanded folders and folder preferences pointing at renamed folders. */
   onRename(file, oldPath) {
-    const moved = (p) => (p === oldPath || p.startsWith(`${oldPath}/`) ? file.path + p.slice(oldPath.length) : p);
+    if (!(file instanceof TFolder)) return;
+    let changed = false;
+    const moved = (p) => {
+      if (p !== oldPath && !p.startsWith(`${oldPath}/`)) return p;
+      changed = true;
+      return file.path + p.slice(oldPath.length);
+    };
     const sel = this.s.selection;
     if (sel?.type === 'folder') sel.path = moved(sel.path);
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
-    if (file instanceof TFolder && this.remapFolderSettings(moved)) this.plugin.saveSoon();
+    this.remapFolderSettings(moved);
+    if (changed) this.plugin.saveSoon();
   }
 
   /** Forget preferences of deleted folders, so a new folder of the same name starts plain. */

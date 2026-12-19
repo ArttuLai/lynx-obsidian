@@ -44,6 +44,22 @@ test('moving and deleting folder trees updates both overrides without matching s
   assert.deepEqual(view.s.folderIcons, {});
 });
 
+test('renaming a folder saves each affected path even without icons or sort overrides', () => {
+  for (const key of ['selection', 'expandedFolders', 'hiddenFolders']) {
+    const view = setup();
+    let saves = 0;
+    view.plugin.saveSoon = () => saves++;
+    view.plugin.settingTab = { update() {} };
+    view.s[key] = key === 'selection' ? { type: 'folder', path: 'Work/Sub' } : ['Work/Sub'];
+    const folder = Object.assign(new obsidian.TFolder(), { path: 'New' });
+    view.onRename(folder, 'Other');
+    assert.equal(saves, 0);
+    view.onRename(folder, 'Work');
+    assert.equal(saves, 1);
+    assert.equal(key === 'selection' ? view.s.selection.path : view.s[key][0], 'New/Sub');
+  }
+});
+
 function menuChoices(view, selection) {
   const choices = [];
   const menu = {

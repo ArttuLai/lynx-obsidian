@@ -4,6 +4,8 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- Renaming a folder now saves updated selection, expansion and hidden folder paths even without custom icons or sorting.
+
 - Folder and tag icons now work with names like `constructor` and `__proto__`.
 - Pressing `h` in the notes list returns to the selected collection, including nested tags. Use **Reveal active file** to jump to the note’s folder.
 - Bind **Focus notes list** and **Focus navigation tree** in Hotkeys. Use `j` and `k` for live previews, `h` and `l` to navigate between panes, and Escape to return to the editor.
