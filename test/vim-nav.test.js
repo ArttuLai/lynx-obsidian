@@ -1,0 +1,108 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { LynxView } = require('./load');
+
+function key(target, name, extra = {}) {
+  return { target, key: name, preventDefault() { this.handled = true; }, stopPropagation() {}, ...extra };
+}
+
+function setup() {
+  const view = Object.create(LynxView.prototype);
+  const editor = { openFile: async (file, options) => {
+    assert.equal(options.active, false);
+    view.previews.push(file.path);
+  } };
+  view.app = { workspace: {
+    getLeaf: () => editor, getMostRecentLeaf: () => editor,
+    setActiveLeaf(leaf, opts) { assert.equal(leaf, editor); if (opts.focus) view.focus = 'editor'; },
+  } };
+  view.plugin = { settings: { showFolders: true } };
+  view.paths = ['Pinned', 'A', 'B', 'C'];
+  view.items = view.paths.map((path) => ({ path }));
+  view.entryIndex = new Map(view.paths.map((path, i) => [path, i]));
+  view.activePath = view.paths[0];
+  view.previews = [];
+  view.picked = new Set();
+  view.ensureVisible = (index) => { view.scrolled = index; };
+  view.listScroll = { focus() { view.focus = 'list'; }, addClass() {} };
+  view.navEl = { addClass() {}, focus() { view.focus = 'tree'; } };
+  view.markNavCursor = () => {};
+  view.navIndex = 0;
+  view.select = (sel, pane) => { view.selected = sel; view.pane = pane; };
+  view.navRows = [
+    { depth: 0, onSelect: () => { view.search = true; } },
+    { depth: 0, collection: { type: 'folder', path: 'Work' }, hasChildren: true, expanded: false,
+      onToggle() { this.expanded = !this.expanded; } },
+    { depth: 1, collection: { type: 'folder', path: 'Work/Sub' } },
+    { depth: 0, collection: { type: 'tag', key: 'todo' } },
+  ];
+  return view;
+}
+
+test('j and k preview in display order, h goes to the note’s parent and l focuses the editor', async () => {
+  const v = setup();
+  const press = (name) => v.onListKey(key(v.listScroll, name));
+  v.focusList();
+  await press('j');
+  assert.equal(v.activePath, 'A');
+  assert.equal(v.focus, 'list');
+  assert.equal(v.scrolled, 1);
+  await press('k');
+  await press('k');
+  assert.deepEqual(v.previews, ['A', 'Pinned']);
+  await press('l');
+  assert.equal(v.focus, 'editor');
+  v.reveal = (file) => { v.revealed = file.path; };
+  await press('h');
+  assert.equal(v.revealed, 'Pinned');
+  assert.equal(v.focus, 'tree');
+  v.onNavKey(key(v.navEl, 'Escape'));
+  assert.equal(v.focus, 'editor');
+});
+
+test('rapid j repeats land on the requested note before Enter leaves the list', async () => {
+  const v = setup();
+  const presses = ['j', 'j', 'j', 'Enter'].map((name) => v.onListKey(key(v.listScroll, name)));
+  await Promise.all(presses);
+  assert.equal(v.activePath, 'C');
+  assert.equal(v.focus, 'editor');
+});
+
+test('tree keys preview collections, expand, visit parents and enter the list', () => {
+  const v = setup();
+  const press = (name) => v.onNavKey(key(v.navEl, name));
+  press('j');
+  assert.equal(v.selected.path, 'Work');
+  assert.equal(v.pane, 'nav');
+  press('l');
+  assert.equal(v.navRows[1].expanded, true);
+  press('j');
+  assert.equal(v.selected.path, 'Work/Sub');
+  press('h');
+  assert.equal(v.selected.path, 'Work');
+  press('h');
+  assert.equal(v.navRows[1].expanded, false);
+  press(' ');
+  assert.equal(v.navRows[1].expanded, true);
+  press('Enter');
+  assert.equal(v.focus, 'list');
+  press('k');
+  assert.equal(v.search, undefined);
+  press('Enter');
+  assert.equal(v.search, true);
+});
+
+test('empty lists allow escape and navigation, while modified keys and text inputs are ignored', async () => {
+  const v = setup();
+  v.items = [];
+  for (const e of [key({}, 'j'), key(v.listScroll, 'j', { ctrlKey: true }), key(v.listScroll, 'k', { isComposing: true })]) {
+    await v.onListKey(e);
+    assert.equal(e.handled, undefined);
+  }
+  await v.onListKey(key(v.listScroll, 'h'));
+  assert.equal(v.focus, 'tree');
+  await v.onListKey(key(v.listScroll, 'Escape'));
+  assert.equal(v.focus, 'editor');
+});

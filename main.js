@@ -1473,7 +1473,8 @@ class LynxView extends ItemView {
 
     // Side by side when there's room; otherwise one pane at a time, sliding
     // between them (see updateLayout). The pieces for both layouts always exist.
-    this.navEl = root.createDiv('lynx-nav');
+    this.navEl = root.createDiv({ cls: 'lynx-nav', attr: { tabindex: '-1', 'aria-label': 'Navigation tree' } });
+    this.registerDomEvent(this.navEl, 'keydown', (e) => this.onNavKey(e));
     this.setupDivider(root.createDiv('lynx-divider'));
 
     const list = root.createDiv('lynx-list');
@@ -1494,6 +1495,11 @@ class LynxView extends ItemView {
 
     this.registerDomEvent(this.listScroll, 'scroll', () => this.queueRender());
     this.registerDomEvent(this.listScroll, 'keydown', (e) => this.onListKey(e));
+    for (const pane of [this.navEl, this.listScroll]) {
+      const clearKeyboard = () => pane.removeClass('is-keyboard');
+      this.registerDomEvent(pane, 'blur', clearKeyboard);
+      this.registerDomEvent(pane, 'pointerdown', clearKeyboard);
+    }
     const ro = new ResizeObserver(() => {
       if (this.pendingReveal) this.finishMobileReveal();
       this.queueRender();
@@ -1639,7 +1645,7 @@ class LynxView extends ItemView {
       this.showsUntagged() ? { type: 'untagged' } : null;
   }
 
-  select(sel) {
+  select(sel, pane = 'list') {
     this.pendingReveal = null;
     if (JSON.stringify(sel) !== JSON.stringify(this.s.selection)) {
       this.s.selection = sel;
@@ -1649,7 +1655,7 @@ class LynxView extends ItemView {
       this.renderNav();
       this.refreshList(true);
     }
-    this.showPane('list');
+    this.showPane(pane);
   }
 
   /** Files for stored paths, skipping any that no longer exist. */
@@ -1706,6 +1712,7 @@ class LynxView extends ItemView {
   renderNav() {
     const el = this.navEl;
     const scroll = el.scrollTop;
+    this.navRows = [];
     el.empty();
     const { s } = this;
     const sel = s.selection;
@@ -1718,7 +1725,7 @@ class LynxView extends ItemView {
         hasChildren: subs.length > 0, expanded,
         selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
-        onSelect: () => this.select({ type: 'folder', path: folder.path }),
+        collection: { type: 'folder', path: folder.path },
         onMenu: (e) => this.folderMenu(e, folder),
       });
       this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, folder));
@@ -1733,7 +1740,7 @@ class LynxView extends ItemView {
         hasChildren: kids.length > 0, expanded,
         selected: sel?.type === 'tag' && sel.key === node.key,
         onToggle: () => this.toggleExpanded('expandedTags', node.key),
-        onSelect: () => this.select({ type: 'tag', key: node.key }),
+        collection: { type: 'tag', key: node.key },
         onMenu: (e) => this.tagMenu(e, node),
       });
       this.makeDropTarget(item, 'copy', (files) => this.addTag(files, node.path));
@@ -1753,7 +1760,7 @@ class LynxView extends ItemView {
         const item = this.navItem(el, {
           depth: 0, label: 'Notes', icon: 'layers',
           selected: sel?.type === 'all',
-          onSelect: () => this.select({ type: 'all' }),
+          collection: { type: 'all' },
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
             addMenuItem(menu, 'New folder', 'folder-plus', () => this.promptNewFolder(root));
@@ -1773,7 +1780,7 @@ class LynxView extends ItemView {
           this.navItem(el, {
             depth: 0, tree: true, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
             selected: sel?.type === 'untagged',
-            onSelect: () => this.select({ type: 'untagged' }),
+            collection: { type: 'untagged' },
             onMenu: (e) => {
               const menu = new Menu();
               this.addSortItem(menu, e, { type: 'untagged' });
@@ -1785,10 +1792,13 @@ class LynxView extends ItemView {
     }
     sections.forEach((render, i) => { if (i) el.createDiv('lynx-nav-sep'); render(); });
     el.scrollTop = scroll;
+    this.navIndex = this.navRows.findIndex((row) => row.selected);
+    if (this.navRows.length && el.doc.activeElement === el) this.markNavCursor();
   }
 
   navItem(parent, o) {
     const item = parent.createDiv('lynx-nav-item');
+    this.navRows.push({ ...o, item });
     if (o.selected) item.addClass('is-selected');
     item.style.setProperty('--lynx-depth', String(o.depth)); // indent: see .lynx-nav-item
 
@@ -1805,6 +1815,7 @@ class LynxView extends ItemView {
     item.addEventListener('click', (e) => {
       // The caret, icon and gaps before the label form one full-height tap target.
       if (o.hasChildren && (showCaret || showIcon) && e.clientX < label.getBoundingClientRect().left) o.onToggle();
+      else if (o.collection) this.select(o.collection);
       else o.onSelect();
     });
     if (o.hasChildren) item.addEventListener('dblclick', () => o.onToggle());
@@ -2575,7 +2586,12 @@ class LynxView extends ItemView {
       return;
     }
     const exp = this.s.expandedFolders;
+    const before = exp.length;
     for (let p = file.parent.parent; p && !p.isRoot(); p = p.parent) if (!exp.includes(p.path)) exp.push(p.path);
+    if (exp.length !== before && this.s.selection?.type === 'folder' && this.s.selection.path === file.parent.path) {
+      this.plugin.saveSoon();
+      this.renderNav();
+    }
     this.select(file.parent.isRoot() ? { type: 'all' } : { type: 'folder', path: file.parent.path });
     this.scrollToSelection();
     this.setActive(file.path, true);
@@ -2584,6 +2600,10 @@ class LynxView extends ItemView {
   scrollToSelection() {
     // Scroll only the folder tree, leaving the sidebar and editor focus alone.
     const row = this.navEl.querySelector('.lynx-nav-item.is-selected');
+    this.scrollNavRow(row);
+  }
+
+  scrollNavRow(row) {
     if (row) {
       const bounds = this.navEl.getBoundingClientRect();
       const rect = row.getBoundingClientRect();
@@ -2592,11 +2612,93 @@ class LynxView extends ItemView {
     }
   }
 
+  focusTree() {
+    this.showPane('nav');
+    this.navEl.addClass('is-keyboard');
+    this.navEl.focus({ preventScroll: true });
+    this.markNavCursor();
+  }
+
+  markNavCursor() {
+    this.navEl.querySelector('.is-keyboard-current')?.removeClass('is-keyboard-current');
+    const row = this.navRows[Math.max(0, this.navIndex)];
+    if (!row) return;
+    row.item.addClass('is-keyboard-current');
+    this.scrollNavRow(row.item);
+  }
+
+  focusList() {
+    this.showPane('list');
+    this.listScroll.addClass('is-keyboard');
+    this.listScroll.focus({ preventScroll: true });
+    const index = this.entryIndex.get(this.activePath);
+    if (index !== undefined) this.ensureVisible(index);
+  }
+
+  focusEditor() {
+    const workspace = this.app.workspace;
+    const leaf = workspace.getMostRecentLeaf();
+    if (leaf && leaf !== this.leaf) workspace.setActiveLeaf(leaf, { focus: true });
+  }
+
+  onNavKey(e) {
+    if (e.target !== this.navEl || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (!['j', 'k', 'h', 'l', 'Enter', 'Escape', ' '].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') return this.focusEditor();
+    this.navEl.addClass('is-keyboard');
+    const rows = this.navRows;
+    if (!rows.length) return;
+    let i = Math.max(0, this.navIndex);
+    const row = rows[i];
+    if (e.key === ' ' || (e.key === 'h' && row.expanded) || (e.key === 'l' && row.hasChildren && !row.expanded)) {
+      if (row.hasChildren) row.onToggle();
+      return;
+    }
+    if (e.key === 'l' || e.key === 'Enter') {
+      if (!row.collection) return row.onSelect();
+      this.select(row.collection);
+      this.focusList();
+      return;
+    }
+    if (e.key === 'h') {
+      if (!row.depth) return;
+      while (i > 0 && rows[i].depth >= row.depth) i--;
+    } else {
+      i += e.key === 'j' ? 1 : -1;
+    }
+    if (!rows[i]) return;
+    // Search is an action. Moving over it must not open the modal.
+    this.navIndex = i;
+    if (rows[i].collection) this.select(rows[i].collection, 'nav');
+    this.markNavCursor();
+  }
+
   async onListKey(e) {
+    if (e.target !== this.listScroll || e.isComposing) return;
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    if (plain && ['h', 'l', 'Enter', 'Escape', 'j', 'k'].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.previewTask && !['j', 'k'].includes(e.key)) await this.previewTask;
+      if (e.key === 'Escape' && this.picked.size) return this.clearPicked();
+      if (e.key === 'h') {
+        const file = this.items[this.paths.indexOf(this.activePath)];
+        if (file && this.s.showFolders) this.reveal(file);
+        return this.focusTree();
+      }
+      if (e.key === 'Escape') return this.focusEditor();
+      if (e.key === 'l' || e.key === 'Enter') {
+        if (this.items.length && !this.entryIndex.has(this.activePath)) {
+          await this.openFile(this.items[0], false, { active: true });
+        }
+        return this.focusEditor();
+      }
+    }
     if (!this.items.length) return;
     const last = this.items.length - 1;
     const { paths } = this;
-    if (e.key === 'Escape' && this.picked.size) { e.preventDefault(); this.clearPicked(); return; }
     if (e.key.toLowerCase() === 'a' && Keymap.isModifier(e, 'Mod')) {
       e.preventDefault();
       this.picked = new Set(paths);
@@ -2614,22 +2716,43 @@ class LynxView extends ItemView {
       this.ensureVisible(this.entryIndex.get(this.cursor));
       return;
     }
-    const cur = paths.indexOf(this.activePath);
-    if (e.key === 'Enter' && cur >= 0) {
-      e.preventDefault();
-      await this.openFile(this.items[cur], false, { active: true });
-      return;
-    }
+    const cur = paths.indexOf(this.previewPath ?? this.activePath);
+    const key = plain && e.key === 'j' ? 'ArrowDown' : plain && e.key === 'k' ? 'ArrowUp' : e.key;
     const next = {
       ArrowDown: Math.min(last, cur + 1),
       ArrowUp: Math.max(0, cur - 1),
       Home: 0,
       End: last,
-    }[e.key];
+    }[key];
     if (next === undefined) return;
     e.preventDefault();
-    await this.openFile(this.items[next], false, { active: false });
-    this.listScroll.focus();
+    if (next === cur) return;
+    this.clearPicked();
+    // Key repeats may arrive before the previous note finishes opening.
+    this.previewPath = paths[next];
+    this.previewTask ??= this.previewNotes();
+    await this.previewTask;
+  }
+
+  async previewNotes() {
+    try {
+      while (this.previewPath) {
+        const path = this.previewPath;
+        const file = this.items[this.paths.indexOf(path)];
+        if (!file) break;
+        await this.app.workspace.getLeaf(false).openFile(file, { active: false });
+        if (this.previewPath !== path) continue;
+        this.setActive(path, true);
+        this.listScroll.addClass('is-keyboard');
+        this.listScroll.focus({ preventScroll: true });
+        break;
+      }
+    } catch (err) {
+      reportError("Couldn't open note", err);
+    } finally {
+      this.previewTask = null;
+      this.previewPath = null;
+    }
   }
 
   // ---------------- layout: side by side, or stacked when narrow ----------------
@@ -2833,6 +2956,14 @@ module.exports = class LynxPlugin extends Plugin {
     this.settingTab = new LynxSettingTab(this.app, this);
     this.addSettingTab(this.settingTab);
 
+    this.addCommand({
+      id: 'focus-notes-list', name: 'Focus notes list',
+      callback: async () => (await this.activate(true))?.focusList(),
+    });
+    this.addCommand({
+      id: 'focus-navigation-tree', name: 'Focus navigation tree',
+      callback: async () => (await this.activate(true))?.focusTree(),
+    });
     this.addCommand({ id: 'open', name: 'Open', callback: () => this.activate(true) });
     this.addCommand({ id: 'search', name: 'Search notes', callback: () => new SearchModal(this).open() });
     this.addCommand({

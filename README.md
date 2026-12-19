@@ -68,10 +68,27 @@ Lynx follows your Obsidian theme and color scheme.
 | Command | What it does |
 | --- | --- |
 | Open | Show the Lynx view |
+| Focus notes list | Browse notes with the keyboard |
+| Focus navigation tree | Browse folders and tags with the keyboard |
 | Search notes | Search by title or text |
 | Reveal active file | Show the current file in its folder |
 
 No hotkeys are set by default. You can add your own under **Settings → Hotkeys**.
+
+### Sidebar keyboard navigation
+
+Use either focus command to start. The keys below only apply while the corresponding pane has focus.
+
+| Key | Notes list | Navigation tree |
+| --- | --- | --- |
+| `j` / `k` | Preview the next or previous note | Move down or up and update the list |
+| `h` | Go to the open note’s folder, or the selected collection if the note is outside the list | Collapse the current branch or move to its parent |
+| `l` | Focus the editor | Expand a closed branch or enter the list |
+| `Enter` | Focus the editor | Enter the list or open Search |
+| `Space` | | Toggle expansion |
+| `Esc` | Clear a multi-selection or return to the editor | Return to the editor |
+
+If the open note is outside the selected list, `j`, `k`, `l` and `Enter` start with the first note.
 
 ## Settings
 

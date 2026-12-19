@@ -78,3 +78,23 @@
 body:not(.is-mobile) .workspace-split.mod-primary-split .workspace-sidedock-vault-profile {
   display: none;
 }
+
+/* Only the pane receiving keyboard navigation gets an accent. */
+.lynx-local-view .lynx-nav-item.is-selected:not(.is-drop-target),
+.lynx-local-view .lynx-list-scroll .lynx-row.is-active .lynx-row-inner {
+  background: var(--bg6, var(--background-secondary-alt));
+}
+
+.lynx-local-view .lynx-nav:focus {
+  outline: none;
+}
+
+.lynx-local-view .lynx-nav.is-keyboard:focus .is-keyboard-current:not(.is-drop-target),
+.lynx-local-view .lynx-list-scroll.is-keyboard:focus .lynx-row.is-active .lynx-row-inner {
+  background: hsla(var(--interactive-accent-hsl), 0.35);
+}
+
+.lynx-local-view .lynx-list-scroll.is-keyboard:focus:not(:has(.lynx-row.is-active)) {
+  outline: 1px solid var(--interactive-accent);
+  outline-offset: -1px;
+}
