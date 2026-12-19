@@ -5,6 +5,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 ## Changes
 
 - Bind **Focus notes list** and **Focus navigation tree** in Hotkeys. Use `j` and `k` for live previews, `h` and `l` to navigate between panes, and Escape to return to the editor.
+- Entering a collection from the tree selects the active note if present or previews the first note. Empty collections keep focus in the tree.
 - **Notes** and Search align with the top-level icons. Adjust the space between sections with `--lynx-nav-section-gap` in `styles-alt.css`. Right-click or long-press **Notes** to create a top-level folder.
 - **Automatically reveal active note** opens the parent folder when a note is outside the current list. **Notes** stays selected until you change it or use **Reveal active file**. On mobile, the drawer stays closed and scrolls to the active note when reopened. Disable automatic reveal under Navigation.
 - The New folder, Rename folder and Rename tag dialogs use Cancel as their only close button. On phones, they float above the keyboard.

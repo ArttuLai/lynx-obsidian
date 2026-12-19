@@ -94,6 +94,44 @@ test('tree keys preview collections, expand, visit parents and enter the list', 
   assert.equal(v.search, true);
 });
 
+test('l previews the first visible note when the active note is outside the folder', async () => {
+  const v = setup();
+  v.navIndex = 2;
+  v.activePath = 'Elsewhere';
+  const opening = v.onNavKey(key(v.navEl, 'l'));
+  assert.equal(v.activePath, 'Elsewhere');
+  assert.deepEqual([...v.highlighted()], ['Pinned']);
+  assert.equal(v.scrolled, 0);
+  await opening;
+  assert.deepEqual(v.previews, ['Pinned']);
+  assert.equal(v.scrolled, 0);
+  assert.equal(v.focus, 'list');
+  await v.onListKey(key(v.listScroll, 'j'));
+  assert.equal(v.activePath, 'A');
+});
+
+test('Enter scrolls to the active note in a tag without reopening it', async () => {
+  const v = setup();
+  v.navIndex = 3;
+  v.activePath = 'B';
+  await v.onNavKey(key(v.navEl, 'Enter'));
+  assert.deepEqual(v.previews, []);
+  assert.equal(v.scrolled, 2);
+  assert.equal(v.focus, 'list');
+});
+
+test('entering an empty folder keeps the tree visible and focused', async () => {
+  const v = setup();
+  v.navIndex = 2;
+  v.navEl.focus();
+  v.items = v.paths = [];
+  v.entryIndex.clear();
+  await v.onNavKey(key(v.navEl, 'l'));
+  assert.equal(v.pane, 'nav');
+  assert.equal(v.focus, 'tree');
+  assert.deepEqual(v.previews, []);
+});
+
 test('empty lists allow escape and navigation, while modified keys and text inputs are ignored', async () => {
   const v = setup();
   v.items = [];

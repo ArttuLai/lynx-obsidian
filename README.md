@@ -79,6 +79,8 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 
 Use either focus command to start. The keys below only apply while the corresponding pane has focus.
 
+Entering a collection from the tree keeps the active note in view if it belongs there. Otherwise, Lynx previews the first note. Empty collections keep focus in the tree.
+
 | Key | Notes list | Navigation tree |
 | --- | --- | --- |
 | `j` / `k` | Preview the next or previous note | Move down or up and update the list |

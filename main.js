@@ -2417,10 +2417,11 @@ class LynxView extends ItemView {
 
   // ---------------- multi-select ----------------
 
-  /** Rows shown selected: the multi-selection, or else just the open note. */
+  /** Highlight the requested preview even while Obsidian is opening it. */
   highlighted() {
     if (this.picked.size) return this.picked;
-    return new Set(this.activePath ? [this.activePath] : []);
+    const path = this.previewPath ?? this.activePath;
+    return new Set(path ? [path] : []);
   }
 
   /** Selected files in list order. */
@@ -2658,8 +2659,10 @@ class LynxView extends ItemView {
     }
     if (e.key === 'l' || e.key === 'Enter') {
       if (!row.collection) return row.onSelect();
-      this.select(row.collection);
+      this.select(row.collection, 'nav');
+      if (!this.items.length) return;
       this.focusList();
+      if (!this.entryIndex.has(this.activePath)) return this.previewNote(this.paths[0]);
       return;
     }
     if (e.key === 'h') {
@@ -2727,11 +2730,16 @@ class LynxView extends ItemView {
     if (next === undefined) return;
     e.preventDefault();
     if (next === cur) return;
-    this.clearPicked();
+    return this.previewNote(paths[next]);
+  }
+
+  previewNote(path) {
+    this.picked.clear();
     // Key repeats may arrive before the previous note finishes opening.
-    this.previewPath = paths[next];
+    this.previewPath = path;
+    this.ensureVisible(this.entryIndex.get(path));
     this.previewTask ??= this.previewNotes();
-    await this.previewTask;
+    return this.previewTask;
   }
 
   async previewNotes() {
@@ -2750,8 +2758,10 @@ class LynxView extends ItemView {
     } catch (err) {
       reportError("Couldn't open note", err);
     } finally {
+      const restore = this.previewPath !== this.activePath;
       this.previewTask = null;
       this.previewPath = null;
+      if (restore) this.renderRows();
     }
   }
 
