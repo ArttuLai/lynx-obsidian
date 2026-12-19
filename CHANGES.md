@@ -17,7 +17,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 - The New folder, Rename folder and Rename tag dialogs use Cancel as their only close button. On phones, they float above the keyboard.
 - Right-click or long-press a folder and choose **Delete folder…** to use Obsidian’s deletion flow. Deleting the selected folder returns the list to Notes by default.
 - Pin one or more notes to the top of every list they belong to. Pins follow each list’s sort order and show an accent-colored pin before the tags or, in Compact mode, before the title.
-- Load compact sidebar spacing, smaller icons and the note list background from `styles-alt.css`, independently of the active theme.
+- Customize spacing, icons and note list styling in `styles-alt.css`. Adjust `--lynx-selection-background` and `--lynx-keyboard-background` for inactive and keyboard selections. Reload Lynx Local after editing.
 - Tap the caret or icon to expand or collapse a folder or tag with children. Tap its label to open the note list. Sibling labels stay aligned even when a row has no caret.
 - In Navigation settings, toggle **Show carets** and **Show icons** independently for both folders and tags.
 - Change default folder icon.

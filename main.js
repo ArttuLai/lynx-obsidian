@@ -1468,12 +1468,28 @@ class LynxView extends ItemView {
 
   // ---------------- lifecycle ----------------
 
+  attachAltStyles(css) {
+    // Constructed stylesheets belong to one document. Recreate ours on window moves.
+    let detach;
+    const attach = (win) => {
+      detach?.();
+      const doc = win.document;
+      if (!('adoptedStyleSheets' in doc)) return;
+      const sheet = new win.CSSStyleSheet();
+      sheet.replaceSync(css);
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+      detach = () => { doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((s) => s !== sheet); };
+    };
+    attach(this.contentEl.win);
+    this.register(this.contentEl.onWindowMigrated(attach));
+    this.register(() => detach?.());
+  }
+
   async onOpen() {
     const root = this.contentEl;
     root.empty();
     root.addClass('lynx-view', 'lynx-local-view');
-    // Keep the stylesheet with its view so it follows pop-outs and closes with the pane.
-    if (this.plugin.altStyles) root.createEl('style', { text: this.plugin.altStyles });
+    if (this.plugin.altStyles) this.attachAltStyles(this.plugin.altStyles);
 
     // Side by side when there's room; otherwise one pane at a time, sliding
     // between them (see updateLayout). The pieces for both layouts always exist.
