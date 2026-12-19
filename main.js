@@ -2292,16 +2292,24 @@ class LynxView extends ItemView {
     this.applyGeometry();
     const sortOrder = this.currentSortOrder();
     this.entries = buildEntries(this.computeItems(sortOrder), this.s.groupBy, sortOrder, new Set(this.s.pinned));
-    // Keyboard navigation and range selection follow the displayed rows.
-    this.items = this.entries.filter((e) => e.kind === 'file').map((e) => e.file);
-    this.paths = this.items.map((f) => f.path);
+    // Layout includes group headers. Keyboard navigation and selection skip them.
+    this.items = [];
+    this.paths = [];
     this.offsets = [];
+    this.entryIndex.clear();
     let y = 0;
-    for (const e of this.entries) {
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i];
+      this.entryIndex.set(e.key, i);
       this.offsets.push(y);
-      y += e.kind === 'group' ? G.groupH : this.geo.rowH;
+      if (e.kind === 'group') {
+        y += G.groupH;
+      } else {
+        this.items.push(e.file);
+        this.paths.push(e.key);
+        y += this.geo.rowH;
+      }
     }
-    this.entryIndex = new Map(this.entries.map((e, i) => [e.key, i]));
     for (const p of this.picked) if (!this.entryIndex.has(p)) this.picked.delete(p);
     this.headerTitle.setText(this.selectionLabel());
 

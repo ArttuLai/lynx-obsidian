@@ -22,6 +22,32 @@ test('pins precede groups, retain list order and never introduce files from anot
   assert.deepEqual(buildEntries(subset, 'date', 'title-desc', pins).map((r) => r.file), subset);
 });
 
+test('list layout indexes headers while keyboard order includes only notes, pins first', () => {
+  const view = Object.create(LynxView.prototype);
+  const noop = () => {};
+  Object.assign(view, {
+    plugin: { settings: { pinned: ['B.md'], groupBy: 'folder', sortOrder: 'title-asc' } },
+    applyGeometry: noop, geo: { rowH: 50 }, computeItems: () => files,
+    entryIndex: new Map(), picked: new Set(), rendered: new Map(), dirty: new Set(),
+    headerTitle: { setText: noop }, selectionLabel: noop, spacer: { style: {} },
+    emptyEl: { setText: noop, toggle: noop }, renderRows: noop,
+  });
+  view.refreshList(true);
+  assert.deepEqual(view.paths, ['B.md', 'C.md', 'D.md', 'A.md']);
+  assert.deepEqual(view.items.map((f) => f.path), view.paths);
+  assert.equal(view.entryIndex.get('C.md'), 2);
+  assert.equal(view.entryIndex.get('A.md'), 5);
+  const header = view.offsets[2] - 50;
+  assert.ok(header > 0);
+  assert.deepEqual(view.offsets, [0, 50, 50 + header, 100 + header, 150 + header, 150 + 2 * header]);
+  assert.equal(view.spacer.style.height, (200 + 2 * header) + 'px');
+  view.s.groupBy = 'none';
+  view.refreshList(true);
+  assert.equal(view.entryIndex.size, 4);
+  assert.deepEqual(view.offsets, [0, 50, 100, 150]);
+  assert.deepEqual(view.paths, ['B.md', 'A.md', 'C.md', 'D.md']);
+});
+
 test('pin and unpin selections merge with the latest settings', async () => {
   const view = Object.create(LynxView.prototype);
   view.plugin = { settings: { pinned: [] }, async applySettings() {} };
