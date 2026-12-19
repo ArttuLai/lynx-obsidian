@@ -10,14 +10,22 @@
 /* Indentation uses the slot plus the row gap. Icons keep their own width. */
 .lynx-local-view .lynx-nav {
   --lynx-nav-slot: 2px;
+  --lynx-nav-row-height: 24px;
+  --lynx-nav-section-gap: calc(var(--lynx-nav-row-height) / 2);
+}
+
+.is-mobile .lynx-local-view .lynx-nav {
+  --lynx-nav-row-height: 40px;
 }
 
 .lynx-local-view .lynx-nav-item {
-  height: 24px;
+  height: var(--lynx-nav-row-height);
 }
 
-.is-mobile .lynx-local-view .lynx-nav-item {
-  height: 40px;
+.lynx-local-view .lynx-nav-sep {
+  height: var(--lynx-nav-section-gap);
+  margin: 0;
+  background: none;
 }
 
 .lynx-local-view .lynx-nav-icon {
@@ -65,4 +73,8 @@
 
 .is-phone .lynx-name-dialog .modal .modal-button-container {
   margin-bottom: var(--size-4-4);
+}
+
+body:not(.is-mobile) .workspace-split.mod-primary-split .workspace-sidedock-vault-profile {
+  display: none;
 }

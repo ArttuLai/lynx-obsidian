@@ -1792,8 +1792,8 @@ class LynxView extends ItemView {
     if (o.selected) item.addClass('is-selected');
     item.style.setProperty('--lynx-depth', String(o.depth)); // indent: see .lynx-nav-item
 
-    // Leaves reserve the same space as parents, even with icons hidden.
-    const showCaret = o.tree && this.s.showCarets;
+    // Search and Notes reserve the caret slot when tree icons occupy the next column.
+    const showCaret = this.s.showCarets && (o.tree || this.s.showIcons);
     const showIcon = o.icon && (!o.tree || this.s.showIcons);
     if (showCaret) {
       const caret = item.createSpan('lynx-nav-icon lynx-nav-caret');

@@ -4,7 +4,7 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
-- **Notes** lists all notes alongside Search, above the folder tree. Right-click or long-press **Notes** to create a top-level folder.
+- **Notes** and Search align with the top-level icons. Adjust the space between sections with `--lynx-nav-section-gap` in `styles-alt.css`. Right-click or long-press **Notes** to create a top-level folder.
 - **Automatically reveal active note** opens the parent folder when a note is outside the current list. **Notes** stays selected until you change it or use **Reveal active file**. On mobile, the drawer stays closed and scrolls to the active note when reopened. Disable automatic reveal under Navigation.
 - The New folder, Rename folder and Rename tag dialogs use Cancel as their only close button. On phones, they float above the keyboard.
 - Right-click or long-press a folder and choose **Delete folder…** to use Obsidian’s deletion flow. Deleting the selected folder returns the list to Notes by default.
