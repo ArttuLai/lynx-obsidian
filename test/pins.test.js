@@ -37,6 +37,11 @@ test('list layout indexes headers while keyboard order includes only notes, pins
   assert.deepEqual(view.items.map((f) => f.path), view.paths);
   assert.equal(view.entryIndex.get('C.md'), 2);
   assert.equal(view.entryIndex.get('A.md'), 5);
+  assert.equal(view.fileIndex('A.md'), 3);
+  assert.equal(view.fileIndex('missing.md'), -1);
+  assert.deepEqual(view.rangeBetween('A.md', 'C.md'), ['C.md', 'D.md', 'A.md']);
+  assert.deepEqual(view.rangeBetween('missing.md', 'B.md'), ['B.md']);
+  assert.deepEqual(view.rangeBetween('B.md', 'missing.md'), []);
   const header = view.offsets[2] - 50;
   assert.ok(header > 0);
   assert.deepEqual(view.offsets, [0, 50, 50 + header, 100 + header, 150 + header, 150 + 2 * header]);
@@ -44,6 +49,7 @@ test('list layout indexes headers while keyboard order includes only notes, pins
   view.s.groupBy = 'none';
   view.refreshList(true);
   assert.equal(view.entryIndex.size, 4);
+  assert.equal(view.fileIndex('A.md'), 1);
   assert.deepEqual(view.offsets, [0, 50, 100, 150]);
   assert.deepEqual(view.paths, ['B.md', 'A.md', 'C.md', 'D.md']);
 });

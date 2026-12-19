@@ -21,6 +21,7 @@ function setup() {
   view.plugin = { settings: { showFolders: true } };
   view.paths = ['Pinned', 'A', 'B', 'C'];
   view.items = view.paths.map((path) => ({ path }));
+  view.entries = view.items.map((file, fileIndex) => ({ file, fileIndex }));
   view.entryIndex = new Map(view.paths.map((path, i) => [path, i]));
   view.activePath = view.paths[0];
   view.previews = [];
@@ -91,6 +92,19 @@ test('a delayed preview leaves focus in the editor after the user clicks away', 
   assert.equal(v.focus, 'editor');
 });
 
+test('preview and range selection cross group headers without scanning paths', async () => {
+  const v = setup();
+  v.entries.splice(1, 0, { kind: 'group' });
+  v.entryIndex = new Map(v.entries.map((entry, i) => [entry.file?.path ?? 'group:Work', i]));
+  v.paths.indexOf = () => assert.fail('unexpected linear lookup');
+  await v.onListKey(key(v.listScroll, 'j'));
+  assert.equal(v.activePath, 'A');
+  assert.equal(v.scrolled, 2);
+  await v.onListKey(key(v.listScroll, 'ArrowUp', { shiftKey: true }));
+  assert.deepEqual([...v.picked], ['Pinned', 'A']);
+  assert.equal(v.scrolled, 0);
+});
+
 test('rapid j repeats land on the requested note before Enter leaves the list', async () => {
   const v = setup();
   const presses = ['j', 'j', 'j', 'Enter'].map((name) => v.onListKey(key(v.listScroll, name)));
@@ -154,6 +168,7 @@ test('entering an empty folder keeps the tree visible and focused', async () => 
   v.navIndex = 2;
   v.navEl.focus();
   v.items = v.paths = [];
+  v.entries = [];
   v.entryIndex.clear();
   await v.onNavKey(key(v.navEl, 'l'));
   assert.equal(v.pane, 'nav');

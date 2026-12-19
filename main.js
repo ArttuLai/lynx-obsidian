@@ -140,16 +140,6 @@ function plural(n, word) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
-/** Paths from a and b inclusive, in list order (either may come first). */
-function rangeBetween(paths, a, b) {
-  let i = paths.indexOf(a);
-  let j = paths.indexOf(b);
-  if (j < 0) return [];
-  if (i < 0) i = j;
-  if (i > j) [i, j] = [j, i];
-  return paths.slice(i, j + 1);
-}
-
 /** Add a menu item: title, icon, click handler. */
 function addMenuItem(menu, title, icon, onClick) {
   return menu.addItem((i) => i.setTitle(title).setIcon(icon).onClick(onClick));
@@ -2307,6 +2297,7 @@ class LynxView extends ItemView {
       if (e.kind === 'group') {
         y += G.groupH;
       } else {
+        e.fileIndex = this.items.length;
         this.items.push(e.file);
         this.paths.push(e.key);
         y += this.geo.rowH;
@@ -2454,6 +2445,19 @@ class LynxView extends ItemView {
 
   // ---------------- multi-select ----------------
 
+  /** Position among notes only, excluding group headers. */
+  fileIndex(path) {
+    return this.entries[this.entryIndex.get(path)]?.fileIndex ?? -1;
+  }
+
+  rangeBetween(a, b) {
+    const end = this.fileIndex(b);
+    if (end < 0) return [];
+    const start = this.fileIndex(a);
+    if (start < 0) return [b];
+    return this.paths.slice(Math.min(start, end), Math.max(start, end) + 1);
+  }
+
   /** Highlight the requested preview even while Obsidian is opening it. */
   highlighted() {
     if (this.picked.size) return this.picked;
@@ -2477,9 +2481,8 @@ class LynxView extends ItemView {
    * Shift-click selects the range from the last clicked row.
    */
   onRowClick(file, e) {
-    const { paths } = this;
     if (e.shiftKey) {
-      this.picked = new Set(rangeBetween(paths, this.anchor ?? this.activePath, file.path));
+      this.picked = new Set(this.rangeBetween(this.anchor ?? this.activePath, file.path));
       this.cursor = file.path;
     } else if (Keymap.isModifier(e, 'Mod')) {
       // Start from the open note, so Cmd-click on a second row selects both.
@@ -2743,14 +2746,14 @@ class LynxView extends ItemView {
       // Grow or shrink the selection from the anchor.
       e.preventDefault();
       this.anchor ??= this.activePath;
-      const from = paths.indexOf(this.cursor ?? this.anchor);
+      const from = this.fileIndex(this.cursor ?? this.anchor);
       const to = Math.max(0, Math.min(last, from + (e.key === 'ArrowDown' ? 1 : -1)));
       this.cursor = paths[to];
-      this.picked = new Set(rangeBetween(paths, this.anchor, this.cursor));
+      this.picked = new Set(this.rangeBetween(this.anchor, this.cursor));
       this.ensureVisible(this.entryIndex.get(this.cursor));
       return;
     }
-    const cur = paths.indexOf(this.previewPath ?? this.activePath);
+    const cur = this.fileIndex(this.previewPath ?? this.activePath);
     const key = plain && e.key === 'j' ? 'ArrowDown' : plain && e.key === 'k' ? 'ArrowUp' : e.key;
     const next = {
       ArrowDown: Math.min(last, cur + 1),
@@ -2778,7 +2781,7 @@ class LynxView extends ItemView {
     try {
       while (this.previewPath) {
         const path = this.previewPath;
-        const file = this.items[this.paths.indexOf(path)];
+        const file = this.entries[this.entryIndex.get(path)]?.file;
         if (!file) break;
         await this.app.workspace.getLeaf(false).openFile(file, { active: false });
         if (this.previewPath !== path) continue;
