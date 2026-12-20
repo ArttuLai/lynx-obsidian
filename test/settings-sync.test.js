@@ -23,9 +23,22 @@ test('folder and tag icons treat inherited property names as ordinary names', as
   }
 });
 
+test('Notes starts collapsed unless restoring an existing Untagged selection', async () => {
+  const plugin = new LynxPlugin();
+  const data = { showNotes: false };
+  plugin.loadData = async () => data;
+  const settings = await plugin.readSettings();
+  assert.equal(settings.notesExpanded, false);
+  assert.equal('showNotes' in settings, false);
+  data.selection = { type: 'untagged' };
+  assert.equal((await plugin.readSettings()).notesExpanded, true);
+  data.notesExpanded = false;
+  assert.equal((await plugin.readSettings()).notesExpanded, false);
+});
+
 test('external settings refresh each view without saving or navigating away', async () => {
   const plugin = new LynxPlugin();
-  let data = { selection: { type: 'folder', path: 'Work' }, expandedFolders: ['Work'], navWidth: 250 };
+  let data = { selection: { type: 'folder', path: 'Work' }, expandedFolders: ['Work'], notesExpanded: true, navWidth: 250 };
   plugin.loadData = async () => structuredClone(data);
   plugin.settings = await plugin.readSettings();
   let saves = 0;
@@ -46,6 +59,7 @@ test('external settings refresh each view without saving or navigating away', as
   await plugin.onExternalSettingsChange();
   assert.deepEqual(renders, [['title-asc', false], ['title-asc', false]]);
   assert.equal(plugin.settings.navWidth, 250);
+  assert.equal(plugin.settings.notesExpanded, true);
   assert.deepEqual(plugin.settings.expandedFolders, ['Work']);
   assert.equal(plugin.settings.showIcons, false);
   await plugin.onExternalSettingsChange();

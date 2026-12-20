@@ -22,6 +22,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 
 ### Folders and tags
 
+- Expand **Notes** to browse **Untagged**, including when the Tags section is hidden.
 - Navigate folders and tags in one list.
 - Give any tag or folder its own icon (right-click → Icon…).
 - Rename or delete a tag across every note that uses it.
@@ -94,7 +95,7 @@ If the open note is outside the selected list, `j`, `k`, `l` and `Enter` start w
 
 ## Settings
 
-- **Navigation:** show or hide Search, Notes, Folders and Tags independently.
+- **Navigation:** Notes is always available. Show or hide Search, Folders and Tags independently.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
 

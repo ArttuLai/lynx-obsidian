@@ -10,7 +10,7 @@ function setup() {
   const parent = { path: 'Projects/Work', parent: projects, isRoot: () => false };
   const file = { path: 'Projects/Work/Plan.md', parent, extension: 'md' };
   const view = Object.create(LynxView.prototype);
-  const settings = { autoReveal: true, showFolders: true, showNotes: true, selection: { type: 'tag', key: 'work' },
+  const settings = { autoReveal: true, showFolders: true, selection: { type: 'tag', key: 'work' },
     expandedFolders: ['Other'] };
   view.plugin = { settings, isHidden: () => false, saveSoon() {} };
   view.app = { workspace: { layoutReady: true, getActiveFile: () => file } };

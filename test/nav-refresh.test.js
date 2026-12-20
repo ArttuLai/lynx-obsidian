@@ -18,7 +18,7 @@ function setup(options = {}) {
     workspace: { on },
   };
   view.plugin = { isHidden: () => false, saveSoon() {}, settings: {
-    showNotes: true, showNavTags: true, showFolders: true, selection: { type: 'all' },
+    showNavTags: true, showFolders: true, selection: { type: 'all' },
     expandedTags: ['work'], expandedFolders: [], tagIcons: {}, folderIcons: {}, folderSortOrders: {}, hiddenFolders: [],
     tagSortOrders: {}, pinned: [], sortOrder: 'modified-desc', groupBy: 'none', ...options,
   } };
@@ -104,17 +104,45 @@ test('selection moves in place and removing the last selected tag falls back to 
   assert.equal(view.navRows[2].label, 'OTHER');
 });
 
-test('Untagged appears and disappears independently of the Tags setting', () => {
-  const { view, edit } = setup();
-  view.s.showNavTags = false;
-  edit('A.md');
+test('Notes toggles an always-available Untagged child even with Tags hidden', () => {
+  const { view, edit } = setup({ showNavTags: false, notesExpanded: false });
+  assert.equal(view.navRows.length, 1);
+  view.navRows[0].onToggle();
   const rows = view.navRows;
+  assert.equal(rows[0].expanded, true);
+  assert.equal(rows[1].depth, 1);
+  assert.equal(rows[1].icon, 'tags');
   assert.equal(rows[1].label, 'Untagged');
-  edit('B.md');
+  view.select(rows[1].collection);
+  assert.deepEqual(view.paths, []);
+  edit('A.md');
+  assert.deepEqual(view.paths, ['A.md']);
   edit('A.md', '#Work');
+  assert.deepEqual(view.paths, []);
+  assert.equal(view.s.selection.type, 'untagged');
   assert.equal(view.navRows, rows);
-  edit('B.md', '#Other');
-  assert.deepEqual(view.navRows.map((r) => r.label), ['Notes']);
+  rows[0].onToggle();
+  assert.equal(view.navRows.length, 1);
+  view.navEl.addClass = view.navEl.focus = view.markNavCursor = () => {};
+  view.focusTree();
+  assert.equal(view.s.notesExpanded, true);
+  assert.equal(view.navIndex, 1);
+});
+
+test('Notes uses the same keyboard expansion and parent navigation as folders', () => {
+  const { view } = setup({ notesExpanded: false });
+  view.navEl.addClass = view.markNavCursor = () => {};
+  const press = (key) => view.onNavKey({ target: view.navEl, key, preventDefault() {}, stopPropagation() {} });
+  press('l');
+  assert.equal(view.s.notesExpanded, true);
+  press('j');
+  assert.equal(view.s.selection.type, 'untagged');
+  press('h');
+  assert.equal(view.s.selection.type, 'all');
+  press('h');
+  assert.equal(view.s.notesExpanded, false);
+  press(' ');
+  assert.equal(view.s.notesExpanded, true);
 });
 
 test('folder events still rebuild the tree on creation, rename and deletion', () => {
@@ -180,7 +208,7 @@ test('date groups follow modification dates even when sorting by title', () => {
 });
 
 test('nested tags and Untagged update membership even when the tree stays the same', () => {
-  const { view, edit } = setup();
+  const { view, edit } = setup({ notesExpanded: true });
   edit('A.md', '#Work/Sub');
   edit('B.md');
   edit('C.md');
