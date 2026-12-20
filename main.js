@@ -1777,7 +1777,8 @@ class LynxView extends ItemView {
         row.item.toggleClass('is-selected', selected);
       }
     }
-    if (this.navRows.length && this.navEl.doc.activeElement === this.navEl) this.markNavCursor();
+    // Pointer clicks also focus the tree. Only keyboard navigation should scroll to the selection.
+    if (this.navEl.doc.activeElement === this.navEl && this.navEl.hasClass('is-keyboard')) this.markNavCursor();
   }
 
   renderNav() {

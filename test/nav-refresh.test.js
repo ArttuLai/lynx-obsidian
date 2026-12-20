@@ -129,6 +129,24 @@ test('Notes toggles an always-available Untagged child even with Tags hidden', (
   assert.equal(view.navIndex, 1);
 });
 
+test('pointer toggles preserve tree scroll even when the tree has focus', () => {
+  const { view, edit } = setup();
+  edit('A.md', '#Work/Sub');
+  const nav = view.navEl;
+  nav.doc.activeElement = nav;
+  nav.hasClass = () => false;
+  nav.empty = () => { nav.scrollTop = 0; };
+  view.markNavCursor = () => { nav.scrollTop = 8; };
+  nav.scrollTop = 448;
+  view.navRows[1].onToggle();
+  assert.equal(nav.scrollTop, 448);
+  view.navRows[1].onToggle();
+  assert.equal(nav.scrollTop, 448);
+  nav.hasClass = (name) => name === 'is-keyboard';
+  view.renderNav();
+  assert.equal(nav.scrollTop, 8);
+});
+
 test('Notes uses the same keyboard expansion and parent navigation as folders', () => {
   const { view } = setup({ notesExpanded: false });
   view.navEl.addClass = view.markNavCursor = () => {};
