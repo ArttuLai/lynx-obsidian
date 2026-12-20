@@ -40,6 +40,7 @@ function setup(options = {}) {
   view.applyGeometry = () => {};
   view.spacer = { style: {} };
   view.headerTitle = { setText() {} };
+  view.headerIcon = { empty() {} };
   view.emptyEl = { setText() {}, toggle() {} };
   view.renderRows = () => {};
   view.registerVaultEvents();
@@ -102,6 +103,24 @@ test('selection moves in place and removing the last selected tag falls back to 
   assert.equal(view.navRows[0].item['is-selected'], true);
   edit('A.md', '#Work/OTHER');
   assert.equal(view.navRows[2].label, 'OTHER');
+});
+
+test('header follows collection icons even when a selected child is hidden', () => {
+  const { view, edit } = setup({ showIcons: true });
+  assert.equal(view.selectionIcon(), 'layers');
+  view.select({ type: 'untagged' });
+  view.navRows[0].onToggle();
+  assert.equal(view.selectionIcon(), 'tags');
+  edit('A.md', '#Work/Sub');
+  view.select({ type: 'tag', key: 'work' });
+  assert.equal(view.selectionIcon(), 'tag');
+  view.toggleExpanded('expandedTags', 'work');
+  assert.equal(view.selectionIcon(), 'tags');
+  view.s.tagIcons['work/sub'] = 'star';
+  view.select({ type: 'tag', key: 'work/sub' });
+  assert.equal(view.selectionIcon(), 'star');
+  view.toggleExpanded('expandedTags', 'work');
+  assert.equal(view.selectionIcon(), 'star');
 });
 
 test('Notes toggles an always-available Untagged child even with Tags hidden', () => {

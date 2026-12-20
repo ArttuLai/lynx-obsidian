@@ -12,6 +12,18 @@
   border-bottom: none;
 }
 
+.lynx-local-view .lynx-list-icon:not(:empty) {
+  display: flex;
+  flex: none;
+  margin-right: 4px;
+  color: var(--text-muted);
+  --icon-size: var(--nav-item-size);
+}
+
+.lynx-local-view .lynx-list-icon:empty {
+  display: none;
+}
+
 /* Keep the native window controls over the tree while Lynx has two panes. */
 @supports (width: anchor-size(--lynx-nav width)) {
   body.mod-macos.is-hidden-frameless:not(.is-mobile, .is-popout-window)

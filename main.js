@@ -1503,6 +1503,7 @@ class LynxView extends ItemView {
     // Chevron + title form one back button (showPane ignores it side by side).
     const heading = header.createDiv('lynx-list-heading');
     setIcon(heading.createDiv({ cls: 'clickable-icon lynx-back', attr: { 'aria-label': 'Back' } }), 'chevron-left');
+    this.headerIcon = heading.createSpan({ cls: 'lynx-list-icon', attr: { 'aria-hidden': 'true' } });
     this.headerTitle = heading.createDiv('lynx-list-title');
     this.registerDomEvent(heading, 'click', () => this.showPane('nav'));
     this.setupSwipeBack(list);
@@ -1759,6 +1760,24 @@ class LynxView extends ItemView {
 
   // ---------------- left pane ----------------
 
+  selectionIcon() {
+    const row = this.navRows[this.navIndex];
+    if (row?.selected) return row.icon;
+    // The collection can remain selected when its parent is collapsed.
+    const sel = this.s.selection;
+    if (sel?.type === 'untagged') return 'tags';
+    if (sel?.type === 'tag') {
+      const node = this.index.tagMap.get(sel.key);
+      return tagIcon(this.s.tagIcons[sel.key], node?.children.size, this.s.expandedTags.includes(sel.key));
+    }
+    if (sel?.type === 'folder') {
+      const folder = this.app.vault.getAbstractFileByPath(sel.path);
+      const children = folder?.children.some((f) => f instanceof TFolder && !this.plugin.isHidden(f.path));
+      return folderIcon(this.s.folderIcons[sel.path], children, this.s.expandedFolders.includes(sel.path));
+    }
+    return null;
+  }
+
   sortedFolders(folder) {
     return folder.children
       .filter((c) => c instanceof TFolder && !this.plugin.isHidden(c.path))
@@ -1778,6 +1797,9 @@ class LynxView extends ItemView {
         row.item.toggleClass('is-selected', selected);
       }
     }
+    const icon = this.s.showIcons && this.selectionIcon();
+    this.headerIcon.empty();
+    if (icon) setIcon(this.headerIcon, icon);
     // Pointer clicks also focus the tree. Only keyboard navigation should scroll to the selection.
     if (this.navEl.doc.activeElement === this.navEl && this.navEl.hasClass('is-keyboard')) this.markNavCursor();
   }
