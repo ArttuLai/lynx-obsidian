@@ -96,6 +96,7 @@ If the open note is outside the selected list, `j`, `k`, `l` and `Enter` start w
 ## Settings
 
 - **Navigation:** Notes is always available. Show or hide Search, Folders and Tags independently.
+- **Unified sidebar** (macOS, enabled by default) hides sidebar tabs and extends the notes list into the title bar when Lynx displays both panes.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
 

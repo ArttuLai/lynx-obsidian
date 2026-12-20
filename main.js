@@ -50,6 +50,7 @@ const layoutOf = (s) => DENSITY[s.density] || DENSITY.comfortable;
 const DEFAULT_SETTINGS = {
   // Navigation
   showSearch: true,
+  unifiedSidebar: true,
   showFolders: true,
   showNavTags: true,
   showCarets: true,
@@ -2287,6 +2288,7 @@ class LynxView extends ItemView {
 
   applyGeometry() {
     this.geo = rowGeometry(this.s);
+    this.contentEl.toggleClass('lynx-unified-sidebar', Platform.isMacOS && this.s.unifiedSidebar);
     this.contentEl.toggleClass('lynx-compact', this.s.density === 'compact');
     const set = (name, value) => this.contentEl.style.setProperty(`--lynx-${name}`, value);
     set('row-h', `${this.geo.rowH}px`);
@@ -2997,6 +2999,10 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Tags', 'showNavTags'),
           toggle('Show carets', 'showCarets'),
           toggle('Show icons', 'showIcons'),
+          ...(Platform.isMacOS ? [{
+            ...toggle('Unified sidebar', 'unifiedSidebar'),
+            desc: 'Extend Lynx into the title bar and hide sidebar tabs while both panes are visible.',
+          }] : []),
           toggle('Automatically reveal active note', 'autoReveal'),
         ],
       },

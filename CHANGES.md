@@ -4,6 +4,8 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- On macOS, **Unified sidebar** uses the window’s full height when both Lynx panes are visible. Switch to another sidebar view or turn it off under Navigation to restore the native tabs.
+
 - **Notes** is always available. Expand it to show **Untagged**, even when empty. Notes follows the same mouse, touch and keyboard controls as folders.
 
 - Tag rename and deletion notices count only notes whose tags actually changed.

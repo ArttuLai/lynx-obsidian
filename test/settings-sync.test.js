@@ -41,6 +41,7 @@ test('external settings refresh each view without saving or navigating away', as
   let data = { selection: { type: 'folder', path: 'Work' }, expandedFolders: ['Work'], notesExpanded: true, navWidth: 250 };
   plugin.loadData = async () => structuredClone(data);
   plugin.settings = await plugin.readSettings();
+  assert.equal(plugin.settings.unifiedSidebar, true);
   let saves = 0;
   plugin.saveData = async () => { saves++; };
   const renders = [];
@@ -55,13 +56,14 @@ test('external settings refresh each view without saving or navigating away', as
   plugin.settingTab = { update() { tabs++; } };
   plugin.strips = { refreshAll() { strips++; } };
 
-  data = { selection: { type: 'all' }, folderSortOrders: { Work: 'title-asc' }, showIcons: false };
+  data = { selection: { type: 'all' }, folderSortOrders: { Work: 'title-asc' }, showIcons: false, unifiedSidebar: false };
   await plugin.onExternalSettingsChange();
   assert.deepEqual(renders, [['title-asc', false], ['title-asc', false]]);
   assert.equal(plugin.settings.navWidth, 250);
   assert.equal(plugin.settings.notesExpanded, true);
   assert.deepEqual(plugin.settings.expandedFolders, ['Work']);
   assert.equal(plugin.settings.showIcons, false);
+  assert.equal(plugin.settings.unifiedSidebar, false);
   await plugin.onExternalSettingsChange();
   assert.equal(renders.length, 2);
 

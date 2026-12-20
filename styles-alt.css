@@ -12,6 +12,47 @@
   border-bottom: none;
 }
 
+/* Keep the native window controls over the tree while Lynx has two panes. */
+@supports (width: anchor-size(--lynx-nav width)) {
+  body.mod-macos.is-hidden-frameless:not(.is-mobile, .is-popout-window)
+    .workspace.is-left-sidedock-open .mod-left-split
+    > .workspace-tabs.mod-top:has(.workspace-tab-header.is-active[data-type="lynx-view"]):has(.lynx-unified-sidebar:not(.is-single-pane)) {
+    anchor-scope: --lynx-nav;
+
+    & > .workspace-tab-header-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: anchor-size(--lynx-nav width);
+      height: var(--header-height);
+      padding-left: 0;
+      z-index: 1;
+      background: var(--background-secondary);
+      border-bottom: none;
+      box-shadow: inset -1px 0 var(--divider-color);
+    }
+
+    & > .workspace-tab-header-container > :is(.workspace-tab-header-container-inner, .workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
+      display: none;
+    }
+
+    & .lynx-nav {
+      anchor-name: --lynx-nav;
+      margin-top: var(--header-height);
+    }
+
+    & .lynx-list-header {
+      height: var(--header-height);
+      -webkit-app-region: drag;
+    }
+
+    & .lynx-list-header .clickable-icon,
+    & .lynx-divider {
+      -webkit-app-region: no-drag;
+    }
+  }
+}
+
 /* Obsidian's inert startup snapshot can contain expired thumbnail URLs. */
 body[inert] .lynx-local-view .lynx-row-thumb img {
   visibility: hidden;
