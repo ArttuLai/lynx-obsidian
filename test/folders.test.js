@@ -26,17 +26,29 @@ test('newFolderPath nests inside the parent folder', () => {
   assert.equal(newFolderPath('Work/2026', 'Projects'), 'Work/2026/Projects');
 });
 
-test('folder deletion excludes the root and leaves the selection alone on cancellation', async () => {
+test('folder menus keep Lynx rename and delegate deletion to Obsidian', (t) => {
   const view = Object.create(LynxView.prototype);
-  const prompts = [];
-  view.app = { fileManager: { promptForDeletion: async (folder) => { prompts.push(folder); return false; } } };
-  view.plugin = { settings: { selection: { type: 'folder', path: 'Projects' } } };
-  const root = { isRoot: () => true };
-  const folder = { isRoot: () => false, path: 'Projects' };
-  await view.deleteFolder(root);
-  await view.deleteFolder(folder);
-  assert.deepEqual(prompts, [folder]);
-  assert.equal(view.s.selection.path, 'Projects');
+  const folder = { path: 'Projects' };
+  const titles = [];
+  const item = {
+    setTitle(title) { titles.push(title); return this; },
+    setIcon() { return this; }, onClick() { return this; },
+  };
+  Object.assign(obsidian.Menu.prototype, {
+    addItem(build) { build(item); }, addSeparator() {}, showAtMouseEvent() {},
+  });
+  t.after(() => {
+    for (const key of ['addItem', 'addSeparator', 'showAtMouseEvent']) delete obsidian.Menu.prototype[key];
+  });
+  view.addSortItem = view.addIconItem = () => {};
+  view.app = { workspace: { trigger(event, menu, target) {
+    assert.equal(event, 'file-menu');
+    assert.equal(target, folder);
+    menu.addItem((i) => i.setTitle('Delete'));
+  } } };
+  view.folderMenu({}, folder);
+  assert.ok(titles.includes('Rename…'));
+  assert.deepEqual(titles.filter((title) => title.startsWith('Delete')), ['Delete']);
 });
 
 test('deleting a parent clears descendant navigation state after the vault event', () => {

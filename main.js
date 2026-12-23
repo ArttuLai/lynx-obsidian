@@ -1918,11 +1918,11 @@ class LynxView extends ItemView {
   // ---------------- menus ----------------
 
   /** Show a menu with Obsidian's own file/folder items (from core and other plugins) appended. */
-  showFileMenu(e, file, build, after) {
+  showFileMenu(e, file, build) {
     const menu = new Menu();
-    if (build) { build(menu); menu.addSeparator(); }
+    build(menu);
+    menu.addSeparator();
     this.app.workspace.trigger('file-menu', menu, file, 'file-explorer-context-menu', null);
-    if (after) { menu.addSeparator(); after(menu); }
     menu.showAtMouseEvent(e);
   }
 
@@ -1951,9 +1951,6 @@ class LynxView extends ItemView {
     });
     addMenuItem(menu, 'Move to…', 'folder-input',
       () => new FolderPicker(this.app, (p) => this.plugin.isHidden(p), (folder) => this.moveFiles(files, folder)).open());
-    menu.addSeparator();
-    menu.addItem((i) => i.setTitle(`Delete ${plural(files.length, 'file')}`).setIcon('trash-2').setWarning(true)
-      .onClick(() => this.confirmDelete(files)));
     menu.addSeparator();
     this.app.workspace.trigger('files-menu', menu, files, 'file-explorer-context-menu', null);
     menu.showAtMouseEvent(e);
@@ -2017,19 +2014,7 @@ class LynxView extends ItemView {
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
       this.addIconItem(menu, 'folderIcons', () => folder.path);
       addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHideFolder(folder));
-    }, folder.isRoot() ? null : (menu) => {
-      menu.addItem((i) => i.setTitle('Delete folder…').setIcon('trash-2').setWarning(true)
-        .onClick(() => this.deleteFolder(folder)));
     });
-  }
-
-  async deleteFolder(folder) {
-    if (folder.isRoot()) return;
-    try {
-      await this.app.fileManager.promptForDeletion(folder);
-    } catch (err) {
-      reportError(`Couldn't delete folder ${folder.name}`, err);
-    }
   }
 
   tagMenu(e, node) {
@@ -2099,25 +2084,6 @@ class LynxView extends ItemView {
   revealTag(key) {
     if (!this.index.tagMap.has(key)) return;
     this.select({ type: 'tag', key });
-  }
-
-  /** Move files to the trash (system or .trash, per Obsidian's setting), after confirming. */
-  confirmDelete(files) {
-    const what = files.length === 1 ? `“${files[0].basename}”` : plural(files.length, 'file');
-    new ConfirmModal(this.app, {
-      title: `Delete ${what}?`,
-      text: `${files.length === 1 ? 'It’ll' : 'They’ll'} be moved to the trash.`,
-      action: 'Delete',
-      onConfirm: async () => {
-        for (const file of files) {
-          try {
-            await this.app.fileManager.trashFile(file);
-          } catch (err) {
-            reportError(`Couldn't delete ${file.basename}`, err);
-          }
-        }
-      },
-    }).open();
   }
 
   confirmDeleteTag(node) {
@@ -2532,9 +2498,7 @@ class LynxView extends ItemView {
       if (this.picked.size > 1 && this.picked.has(file.path)) this.filesMenu(e, this.pickedFiles());
       else {
         this.clearPicked();
-        this.showFileMenu(e, file, (menu) => this.addPinItem(menu, [file]),
-          (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
-          .setWarning(true).onClick(() => this.confirmDelete([file]))));
+        this.showFileMenu(e, file, (menu) => this.addPinItem(menu, [file]));
       }
     });
     row.addEventListener('dragstart', (e) => {

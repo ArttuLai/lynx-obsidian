@@ -2,7 +2,7 @@
   "id": "lynx-local",
   "name": "Lynx Local",
   "version": "0.1.4",
-  "minAppVersion": "1.13.1",
+  "minAppVersion": "1.16.1",
   "description": "A lean two-pane navigator: folders above tags, uniform note rows, tag icons, drag notes onto tags or folders.",
   "author": "Alex Walker",
   "isDesktopOnly": false

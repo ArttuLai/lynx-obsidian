@@ -4,6 +4,8 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- Requires Obsidian 1.16.1 or later. Notes, multi-selections and folders now use Obsidian’s native Delete action and confirmation preference. Deleting the selected folder still returns the list to Notes.
+
 - The notes list header shows the selected collection’s icon beside its name when **Show icons** is enabled.
 
 - On macOS, **Unified sidebar** uses the window’s full height when both Lynx panes are visible. Switch to another sidebar view or turn it off under Navigation to restore the native tabs.
@@ -21,7 +23,6 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 - **Notes** and Search align with the top-level icons. Adjust the space between sections with `--lynx-nav-section-gap` in `styles-alt.css`. Right-click or long-press **Notes** to create a top-level folder.
 - **Automatically reveal active note** opens the parent folder when a note is outside the current list. **Notes** stays selected until you change it or use **Reveal active file**. On mobile, the drawer stays closed and scrolls to the active note when reopened. Disable automatic reveal under Navigation.
 - The New folder, Rename folder and Rename tag dialogs use Cancel as their only close button. On phones, they float above the keyboard.
-- Right-click or long-press a folder and choose **Delete folder…** to use Obsidian’s deletion flow. Deleting the selected folder returns the list to Notes by default.
 - Pin one or more notes to the top of every list they belong to. Pins follow each list’s sort order and show an accent-colored pin before the tags or, in Compact mode, before the title.
 - Customize spacing, icons and note list styling in `styles-alt.css`. Adjust `--lynx-selection-background` and `--lynx-keyboard-background` for inactive and keyboard selections. Reload Lynx Local after editing.
 - Tap the caret or icon to expand or collapse a folder or tag with children. Tap its label to open the note list. Sibling labels stay aligned even when a row has no caret.
