@@ -83,6 +83,7 @@ test('synced pins follow file and folder moves and are removed on deletion', asy
   assert.deepEqual(plugin.settings.pinned, []);
   plugin.saveSoon = () => {};
   plugin.refreshSettings = () => {};
+  plugin.settingTab = { update() {} };
   plugin.loadData = async () => ({ pinned: ['Work/Sub/A.md', 'Work/B.md', 'Workshop/C.md'] });
   await plugin.onExternalSettingsChange();
   plugin.remapPins('Work', 'New');

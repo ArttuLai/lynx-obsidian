@@ -49,7 +49,6 @@ test('renaming a folder saves each affected path even without icons or sort over
     const view = setup();
     let saves = 0;
     view.plugin.saveSoon = () => saves++;
-    view.plugin.settingTab = { update() {} };
     view.s[key] = key === 'selection' ? { type: 'folder', path: 'Work/Sub' } : ['Work/Sub'];
     const folder = Object.assign(new obsidian.TFolder(), { path: 'New' });
     view.onRename(folder, 'Other');

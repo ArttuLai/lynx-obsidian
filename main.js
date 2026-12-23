@@ -1595,7 +1595,6 @@ class LynxView extends ItemView {
     if (sel?.type === 'folder') sel.path = moved(sel.path);
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
-    if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
     this.remapPreferences('folder', moved);
     if (changed) this.plugin.saveSoon();
   }
@@ -2159,7 +2158,7 @@ class LynxView extends ItemView {
       action: 'Hide',
       onConfirm: () => {
         this.s.hiddenFolders.push(folder.path);
-        this.plugin.applySettings({ reindex: true, refreshTab: true });
+        this.plugin.applySettings({ reindex: true });
       },
     }).open();
   }
@@ -3031,11 +3030,6 @@ class LynxSettingTab extends PluginSettingTab {
     ];
   }
 
-  /** Re-read the definitions for the next visit, without redrawing under the user. */
-  hide() {
-    this.settingItems = this.getSettingDefinitions();
-  }
-
   getControlValue(key) {
     const v = this.plugin.settings[key];
     if (key === 'hiddenFolders') return v.join('\n');
@@ -3166,7 +3160,9 @@ module.exports = class LynxPlugin extends Plugin {
       if (JSON.stringify(incoming) === JSON.stringify(current)) return;
       const reindex = JSON.stringify(incoming.hiddenFolders) !== JSON.stringify(current.hiddenFolders);
       this.settings = incoming;
-      this.refreshSettings({ reindex, refreshTab: true });
+      this.refreshSettings({ reindex });
+      // Sync can change values while the settings tab is already open.
+      this.settingTab.update();
     } catch (err) {
       reportError("Couldn't refresh synced settings", err);
     }
@@ -3186,16 +3182,13 @@ module.exports = class LynxPlugin extends Plugin {
     this.refreshSettings(options);
   }
 
-  refreshSettings({ reindex = false, refreshTab = false } = {}) {
+  refreshSettings({ reindex = false } = {}) {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
       if (!(leaf.view instanceof LynxView)) continue;
       if (reindex) leaf.view.needFullIndex = true;
       leaf.view.refresh(true);
     }
     this.strips.refreshAll();
-    // Obsidian re-reads a settings tab's values only on update(), so refresh it when
-    // something other than its own field changed them. Not while typing in it.
-    if (refreshTab) this.settingTab.update();
   }
 };
 

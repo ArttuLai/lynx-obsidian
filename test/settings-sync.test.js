@@ -80,6 +80,7 @@ test('tag and Untagged overrides load from synced settings and reset when absent
   plugin.loadData = async () => ({});
   plugin.settings = await plugin.readSettings();
   plugin.refreshSettings = () => {};
+  plugin.settingTab = { update() {} };
   const view = Object.create(LynxView.prototype);
   view.plugin = plugin;
   const tag = { type: 'tag', key: 'work/sub' };
