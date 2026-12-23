@@ -290,6 +290,7 @@ async function addTagTo(app, files, tagPath, quiet = false) {
   if (!notes.length) { new Notice('Only Markdown notes can be tagged.'); return; }
   const todo = notes.filter((f) => !fileTags(app, f).some((t) => t.toLowerCase() === key));
   if (!todo.length) {
+    if (quiet) return;
     new Notice(notes.length === 1 ? `${notes[0].basename} already has #${tagPath}` : `All already have #${tagPath}`);
     return;
   }
@@ -298,6 +299,8 @@ async function addTagTo(app, files, tagPath, quiet = false) {
     try {
       await app.fileManager.processFrontMatter(file, (fm) => {
         const tags = frontmatterTagList(fm.tags ?? fm.tag);
+        // A newly created note's template may not be in the metadata cache yet.
+        if (tags.some((tag) => tag.toLowerCase() === key)) return;
         delete fm.tag;
         fm.tags = [...tags, tagPath];
       }, keepDates(file));
@@ -2034,14 +2037,18 @@ class LynxView extends ItemView {
     const sel = this.s.selection;
     const { vault, fileManager, workspace } = this.app;
     if (!folder && sel?.type === 'folder') folder = vault.getAbstractFileByPath(sel.path);
-    if (!(folder instanceof TFolder)) folder = fileManager.getNewFileParent(workspace.getActiveFile()?.path ?? '');
     if (tagPath === undefined && sel?.type === 'tag') tagPath = this.index.tagMap.get(sel.key)?.path;
 
-    const base = folder.isRoot() ? '' : `${folder.path}/`;
-    let name = 'Untitled';
-    for (let n = 1; vault.getAbstractFileByPath(normalizePath(`${base}${name}.md`)); n++) name = `Untitled ${n}`;
-    const content = tagPath ? `---\ntags:\n  - ${tagPath}\n---\n` : '';
-    const file = await vault.create(normalizePath(`${base}${name}.md`), content);
+    const options = folder instanceof TFolder ? { parent: folder } : { sourcePath: workspace.getActiveFile()?.path ?? '' };
+    let file;
+    try {
+      file = await fileManager.createNewNote(options);
+    } catch (err) {
+      reportError("Couldn't create note", err);
+      return;
+    }
+    if (tagPath) await addTagTo(this.app, [file], tagPath, true);
+
     // The new note may open before the tag index has caught up.
     this.creatingNote = file;
     try {
