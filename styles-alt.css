@@ -2,6 +2,8 @@
 .lynx-local-view {
   --lynx-selection-background: var(--bg6, var(--background-secondary-alt));
   --lynx-keyboard-background: hsla(var(--interactive-accent-hsl), 0.35);
+  /* TODO: make the icon color light/dark theme aware */
+  --nav-item-icon-color: color-mix(in srgb, var(--text-muted), white 15%);
 }
 
 .lynx-local-view .lynx-list {
@@ -16,7 +18,7 @@
   display: flex;
   flex: none;
   margin-right: 4px;
-  color: var(--text-muted);
+  color: var(--nav-item-icon-color);
   --icon-size: var(--nav-item-size);
 }
 
@@ -27,8 +29,11 @@
 /* Keep the native window controls over the tree while Lynx has two panes. */
 @supports (width: anchor-size(--lynx-nav width)) {
   body.mod-macos.is-hidden-frameless:not(.is-mobile, .is-popout-window)
-    .workspace.is-left-sidedock-open .mod-left-split
-    > .workspace-tabs.mod-top:has(.workspace-tab-header.is-active[data-type="lynx-view"]):has(.lynx-unified-sidebar:not(.is-single-pane)) {
+    .workspace.is-left-sidedock-open
+    .mod-left-split
+    > .workspace-tabs.mod-top:has(.workspace-tab-header.is-active[data-type='lynx-view']):has(
+      .lynx-unified-sidebar:not(.is-single-pane)
+    ) {
     anchor-scope: --lynx-nav;
 
     & > .workspace-tab-header-container {
@@ -44,7 +49,9 @@
       box-shadow: inset -1px 0 var(--divider-color);
     }
 
-    & > .workspace-tab-header-container > :is(.workspace-tab-header-container-inner, .workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
+    &
+      > .workspace-tab-header-container
+      > :is(.workspace-tab-header-container-inner, .workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
       display: none;
     }
 
@@ -75,6 +82,7 @@ body[inert] .lynx-local-view .lynx-row-thumb img {
   --lynx-nav-slot: 2px;
   --lynx-nav-row-height: 24px;
   --lynx-nav-section-gap: calc(var(--lynx-nav-row-height) / 2);
+  --nav-item-color: var(--text-muted);
 }
 
 .is-mobile .lynx-local-view .lynx-nav {
@@ -95,6 +103,7 @@ body[inert] .lynx-local-view .lynx-row-thumb img {
 .lynx-local-view .lynx-nav-icon svg {
   width: var(--nav-item-size);
   height: var(--nav-item-size);
+  color: var(--nav-item-icon-color);
 }
 
 .lynx-local-view .lynx-row-pin {
