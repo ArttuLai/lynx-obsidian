@@ -26,7 +26,7 @@ for (const name of ['Plugin', 'ItemView', 'PluginSettingTab', 'SuggestModal', 'M
 obsidian.Modal.prototype.open = function () {};
 
 const NAMES = [
-  'NoteStrips',
+  'NoteStrips', 'TagIndex',
   'retag', 'isTagOrChild', 'rewriteInlineTags', 'rewriteFrontmatterTags', 'frontmatterTagList',
   'tagNameError', 'folderNameError', 'newFolderPath', 'parseQuery', 'searchNotes', 'snippetAround', 'isHiddenPath', 'buildEntries', 'LynxView',
 ];

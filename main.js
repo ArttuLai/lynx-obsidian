@@ -857,14 +857,18 @@ class RenameModal extends Dialog {
 
 /** Yes/no dialog for something destructive. */
 class ConfirmModal extends Dialog {
-  constructor(app, { title, text, action, onConfirm }) {
+  constructor(app, { title, text, details, action, onConfirm }) {
     super(app);
-    Object.assign(this, { titleText: title, text, action, onConfirm });
+    Object.assign(this, { titleText: title, text, details, action, onConfirm });
   }
 
   onOpen() {
     this.setTitle(this.titleText);
     this.contentEl.createEl('p', { text: this.text });
+    if (this.details?.length) {
+      const list = this.contentEl.createEl('ul');
+      for (const text of this.details) list.createEl('li', { text });
+    }
     const ok = this.addButton(this.action, 'mod-warning', () => { this.close(); this.onConfirm(); });
     this.addButton('Cancel', '', () => this.close());
     window.setTimeout(() => ok.focus(), 0);
@@ -2226,7 +2230,32 @@ class LynxView extends ItemView {
         if (v.replace(/^#/, '').toLowerCase().startsWith(`${node.key}/`)) return 'A tag can’t be moved inside itself.';
         return null;
       },
-      onSubmit: (v) => this.renameTag(node, v.replace(/^#/, '')),
+      onSubmit: (v) => this.checkTagMerge(node, v.replace(/^#/, '')),
+    }).open();
+  }
+
+  checkTagMerge(node, newPath) {
+    const target = this.index.tagMap.get(newPath.toLowerCase());
+    if (!target || target === node) return this.renameTag(node, newPath);
+
+    // Walk only matching branches. Tags moving out of the way aren't collisions.
+    const details = [];
+    const collect = (from, to) => {
+      if (isTagOrChild(to.key, node.key)) return;
+      details.push(`#${from.path} → #${to.path}`);
+      for (const [key, child] of from.children) {
+        const match = to.children.get(key);
+        if (match) collect(child, match);
+      }
+    };
+    collect(node, target);
+    const count = this.index.pathsUnder(node).size;
+    new ConfirmModal(this.app, {
+      title: 'Merge tags?',
+      text: `Renaming #${node.path} to #${newPath} will update ${plural(count, 'note')} and merge the following tags.`,
+      details,
+      action: 'Merge',
+      onConfirm: () => this.renameTag(node, newPath),
     }).open();
   }
 

@@ -4,6 +4,8 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- Renaming a tag into an existing tag asks for confirmation and lists matching nested tags and the number of affected notes.
+
 - **New note** uses Obsidian’s default template. Creating a note from a tag adds it alongside the template’s existing tags.
 
 - Requires Obsidian 1.16.1 or later. Notes, multi-selections and folders now use Obsidian’s native Delete action and confirmation preference. Deleting the selected folder still returns the list to Notes.

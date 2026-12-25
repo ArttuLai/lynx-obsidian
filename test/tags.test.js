@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  retag, isTagOrChild, rewriteInlineTags, rewriteFrontmatterTags, frontmatterTagList, tagNameError, LynxView, obsidian,
+  retag, isTagOrChild, rewriteInlineTags, rewriteFrontmatterTags, frontmatterTagList, tagNameError, TagIndex, LynxView, obsidian,
 } = require('./load');
 
 // ---- helpers ----
@@ -166,3 +166,31 @@ test('retagNotes does not count a note whose only tag was skipped as stale', asy
 });
 
 void obsidian;
+
+test('tag merges wait for confirmation and count each source note once', async (t) => {
+  const view = Object.create(LynxView.prototype);
+  view.index = new TagIndex();
+  const work = view.index.ensure('Work');
+  work.files.add('one.md');
+  const child = view.index.ensure('Work/UI');
+  child.files.add('one.md');
+  child.files.add('two.md');
+  view.index.ensure('Work/Other');
+  view.index.ensure('Projects/ui').files.add('three.md');
+  const calls = [];
+  view.renameTag = (node, path) => calls.push(path);
+  const open = t.mock.method(obsidian.Modal.prototype, 'open');
+
+  view.checkTagMerge(work, 'projects');
+  const dialog = open.mock.calls[0].this;
+  assert.equal(calls.length, 0);
+  assert.match(dialog.text, /2 notes/);
+  assert.deepEqual([...dialog.details], ['#Work → #Projects', '#Work/UI → #Projects/ui']);
+  await dialog.onConfirm();
+  assert.deepEqual(calls, ['projects']);
+
+  view.checkTagMerge(work, 'WORK');
+  view.checkTagMerge(work, 'New');
+  assert.equal(open.mock.callCount(), 1);
+  assert.deepEqual(calls, ['projects', 'WORK', 'New']);
+});
