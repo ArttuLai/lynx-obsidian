@@ -1525,7 +1525,10 @@ class LynxView extends ItemView {
     this.registerDomEvent(this.listScroll, 'scroll', () => this.queueRender());
     this.registerDomEvent(this.listScroll, 'keydown', (e) => this.onListKey(e));
     for (const pane of [this.navEl, this.listScroll]) {
-      const clearKeyboard = () => pane.removeClass('is-keyboard');
+      const clearKeyboard = () => {
+        this.pendingG = false;
+        pane.removeClass('is-keyboard');
+      };
       this.registerDomEvent(pane, 'blur', clearKeyboard);
       this.registerDomEvent(pane, 'pointerdown', clearKeyboard);
     }
@@ -2828,8 +2831,21 @@ class LynxView extends ItemView {
   }
 
   async onListKey(e) {
+    const pendingG = this.pendingG;
+    this.pendingG = false;
     if (e.target !== this.listScroll || e.isComposing) return;
-    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    const unmodified = !e.ctrlKey && !e.metaKey && !e.altKey;
+    const plain = unmodified && !e.shiftKey;
+    let key = e.key;
+    if (this.items.length && ((plain && key === 'g') || (unmodified && key === 'G'))) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (key === 'g' && (!pendingG || e.repeat)) {
+        this.pendingG = !e.repeat || pendingG;
+        return;
+      }
+      key = key === 'g' ? 'Home' : 'End';
+    }
     if (plain && ['h', 'l', 'Enter', 'Escape', 'j', 'k'].includes(e.key)) {
       e.preventDefault();
       e.stopPropagation();
@@ -2865,7 +2881,8 @@ class LynxView extends ItemView {
       return;
     }
     const cur = this.fileIndex(this.previewPath ?? this.activePath);
-    const key = plain && e.key === 'j' ? 'ArrowDown' : plain && e.key === 'k' ? 'ArrowUp' : e.key;
+    if (plain && key === 'j') key = 'ArrowDown';
+    if (plain && key === 'k') key = 'ArrowUp';
     const next = {
       ArrowDown: Math.min(last, cur + 1),
       ArrowUp: Math.max(0, cur - 1),

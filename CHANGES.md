@@ -4,6 +4,8 @@ Forked from v0.1.4 [wockerwalker/lynx-obsidian](https://github.com/wockerwalker/
 
 ## Changes
 
+- In the focused notes list, press `gg` to preview the first note or `G` to preview the last.
+
 - Renaming a tag into an existing tag asks for confirmation and lists matching nested tags and the number of affected notes.
 
 - **New note** uses Obsidian’s default template. Creating a note from a tag adds it alongside the template’s existing tags.

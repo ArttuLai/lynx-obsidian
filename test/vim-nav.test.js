@@ -188,3 +188,29 @@ test('empty lists allow escape and navigation, while modified keys and text inpu
   await v.onListKey(key(v.listScroll, 'Escape'));
   assert.equal(v.focus, 'editor');
 });
+
+test('G and gg preview the last and first notes in collection order', async () => {
+  const v = setup();
+  const press = (name, opts) => v.onListKey(key(v.listScroll, name, opts));
+  v.focusList();
+  await press('G', { shiftKey: true });
+  assert.equal(v.scrolled, 3);
+  await press('g');
+  await press('g', { repeat: true });
+  assert.deepEqual(v.previews, ['C']);
+  await press('g');
+  assert.deepEqual(v.previews, ['C', 'Pinned']);
+  assert.equal(v.scrolled, 0);
+  assert.equal(v.focus, 'list');
+});
+
+test('other keys interrupt gg and modified G shortcuts pass through', async () => {
+  const v = setup();
+  for (const name of ['g', 'j', 'g']) await v.onListKey(key(v.listScroll, name));
+  for (const name of ['g', 'G']) {
+    const e = key(v.listScroll, name, { metaKey: true });
+    await v.onListKey(e);
+    assert.equal(e.handled, undefined);
+  }
+  assert.deepEqual(v.previews, ['A']);
+});
